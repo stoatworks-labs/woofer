@@ -16,7 +16,7 @@ renderer, `--worstframe` at 1920x1080 there, 22 of 22 negative controls, 21 of 2
 19 of 19 controls alive, oxbow, and the "Arena presets" step. In Arena 7.29 on this Mac, 0.1.2
 has only been driven through REST: loaded, every preset listed and recalled exactly
 (`arena_presets.py check`) and drawn as a still on a test picture (`shots`; the stills are
-silent, so the cone sits at rest), nothing watched moving. v0.1.2 on Windows: WINDOWS_PENDING.
+silent, so the cone sits at rest), nothing watched moving. v0.1.2 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none (2 skipped).
 
 **v0.1.1, released 2026-11-19, public at `github.com/stoatworks-labs/woofer`** (v0.1.0
 2026-11-18). 0.1.1 is earshot `02306da`, which reads Resolume's bins as Arena 7.29.0 was measured

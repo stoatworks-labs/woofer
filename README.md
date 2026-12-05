@@ -7,7 +7,7 @@
 > loop playing, but only a little at the default Drive: about 4% of its stroke at the peaks.**
 > v0.1.2 has been loaded in Arena 7.29 on the Mac only through Arena's REST API: its six presets
 > were listed, recalled exactly and each drawn there as a still on a test picture, never watched
-> moving. v0.1.2 on Windows: WINDOWS_PENDING. What's established is established
+> moving. v0.1.2 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none (2 skipped). What's established is established
 > by an offline harness, `wftest`, that drives the real plugin class through the same
 > `ProcessOpenGL` a host calls, in a headless GL context on a synthetic clock, on this Mac's GPU
 > at two rasters, and feeds it audio through the same earshot `feed()` path a device would use.
@@ -299,7 +299,7 @@ Render cost: see [AGENTS.md](AGENTS.md#cost). macOS only.
   silent, so the cone sat at rest in every one; none was watched moving, and nothing else in
   v0.1.2 was checked in Arena. The fixes above are proven by the harness against what Arena
   does, not watched in Arena.
-- **v0.1.2 on Windows:** WINDOWS_PENDING.
+- **v0.1.2 on Windows:** Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none (2 skipped).
 - **Arena 7.29.0 on an Apple Silicon Mac** (v0.1.0 and v0.1.1), with the release workflow's universal bundle (signed
   ad hoc), mounted over Arena's REST API in a new composition, on one layer over a white still,
   with the Audio buffer on Composition and Audio Input on None (host FFT): it registers as

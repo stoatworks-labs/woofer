@@ -32,7 +32,7 @@ card, 5.5 seconds into its track of kicks, hats and a bass note.*
 > declared defaults and renders, and every control that acts on a still cone changes the
 > picture. v0.1.2 has been loaded in Arena 7.29 on the Mac only through Arena's REST API: its six
 > presets were listed, recalled exactly and each drawn there as a still on a test picture, never
-> watched moving. v0.1.2 on Windows: WINDOWS_PENDING. **In Arena on the Mac, Resolume's own
+> watched moving. v0.1.2 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none (2 skipped). **In Arena on the Mac, Resolume's own
 > spectrum moves the cone with music playing, but only a little at the default Drive** (see
 > [Where the audio comes from](#where-the-audio-comes-from)), and **no live audio input has ever
 > been opened**. It has **never been in a show**. The cone's shape, its breakup and how hard the stop is are chosen, not measured
