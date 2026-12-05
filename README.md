@@ -38,15 +38,15 @@ card, 5.5 s into its track of kicks, hats and a bass note (`--frames 330`).</sub
 
 ## Download
 
-**[v0.1.1](https://github.com/stoatworks-labs/woofer/releases/tag/v0.1.1)** — prebuilt for macOS and Windows. Pick your platform:
+**[v0.1.2](https://github.com/stoatworks-labs/woofer/releases/tag/v0.1.2)** — prebuilt for macOS and Windows. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`woofer-0.1.1-macos-universal.dmg`](https://github.com/stoatworks-labs/woofer/releases/download/v0.1.1/woofer-0.1.1-macos-universal.dmg) | 590 KB |
-| Universal (Apple Silicon + Intel) · .zip archive | [`woofer-macos-universal.zip`](https://github.com/stoatworks-labs/woofer/releases/latest/download/woofer-macos-universal.zip) | 523 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`woofer-0.1.2-macos-universal.dmg`](https://github.com/stoatworks-labs/woofer/releases/download/v0.1.2/woofer-0.1.2-macos-universal.dmg) | 646 KB |
+| Universal (Apple Silicon + Intel) · .zip archive | [`woofer-macos-universal.zip`](https://github.com/stoatworks-labs/woofer/releases/latest/download/woofer-macos-universal.zip) | 572 KB |
 
 </details>
 
@@ -55,8 +55,8 @@ card, 5.5 s into its track of kicks, hats and a bass note (`--frames 330`).</sub
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`woofer-0.1.1-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/woofer/releases/download/v0.1.1/woofer-0.1.1-windows-x86_64-setup.exe) | 357 KB |
-| x64 · .zip archive | [`woofer-windows-x86_64.zip`](https://github.com/stoatworks-labs/woofer/releases/latest/download/woofer-windows-x86_64.zip) | 243 KB |
+| x64 · .exe installer | [`woofer-0.1.2-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/woofer/releases/download/v0.1.2/woofer-0.1.2-windows-x86_64-setup.exe) | 384 KB |
+| x64 · .zip archive | [`woofer-windows-x86_64.zip`](https://github.com/stoatworks-labs/woofer/releases/latest/download/woofer-windows-x86_64.zip) | 272 KB |
 
 </details>
 
