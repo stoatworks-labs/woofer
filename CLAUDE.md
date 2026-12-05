@@ -38,10 +38,12 @@ Read `AGENTS.md` before touching the integrator (`DriverModel::Run`), Bl(x) and 
   `glslc`, the submodule pin, the earshot snapshot, a fresh universal build with no warnings
   outside the SDK and the snapshot, lipo, plist, ad-hoc signature, `oxbow probe` and
   `selftest` with `WOOFER_NO_DEVICES=1` -- oxbow is required, never skipped; every check at
-  1280x720 and 320x180; six again on Apple's software renderer; `--offline` with no GL
-  context; `--pipe` with the track and `--wav`; the negative controls; 17 mutants; the sweep;
-  the bench). `KEEP_BUILD=1` reuses `build-verify/`.
-- Every check at once: `./build/wftest --all`. One at a time, each at both rasters (`--size WxH`: that raster alone):
+  1280x720 and 320x180; nine again on Apple's software renderer (rest magnify alpha resize
+  fallback devices premul glstate governor); `--worstframe` on the software renderer at
+  1920x1080; `--offline` with no GL context; `--pipe` with the track and `--wav`; the negative
+  controls; 21 mutants; the sweep; the "Arena presets" step; the bench). `KEEP_BUILD=1` reuses
+  `build-verify/`.
+- Every check at once: `./build/wftest --all` (21 checks, 196 measurements). One at a time, each at both rasters (`--size WxH`: that raster alone):
   - **Physics, CPU only** (run under `WFTEST_NO_GL=1` by `--offline`): `--smallsignal` (X/V
     against the sealed box's closed form with Le), `--harmonics` (none inside the plateau;
     the air spring's H2 from perturbation theory), `--xmech` (never past Xmech; the Height
@@ -54,8 +56,18 @@ Read `AGENTS.md` before touching the integrator (`DriverModel::Run`), Bl(x) and 
     millisecond clock), `--hostbins` (Resolume's bins as Arena builds them: the bass band's
     share of bin 0 and the host's rate; named apart from the `--host-fft` source flag),
     `--devices` (the menu, states and lamp on a scripted backend).
+  - **The host's habits (0.1.2)**: `--premul` (a premultiplied clip prints as the linear mix of
+    the clear and opaque clip), `--repeat` (three draws at one host time = one draw, picture
+    and trace, input and fallback), `--glstate` (a dirtied host through InitGL, frames at full
+    size and through the coarse buffer, DeInitGL: nothing changed, the picture a clean host's),
+    `--construct` (no GL: every constructor under 1 ms with a 150 ms scripted list, nothing
+    listed or written; the first InitGL lists once; a saved key waits, then opens or goes
+    Missing; InitGL makes the log folder through a path with a quote), `--governor` (the rows
+    and divisor it plans at a given cost; a GPU that keeps up is not limited; the blit within a
+    code), `--worstframe` (the slowest of 12 frames, governor as shipped, <= 250 ms;
+    `WFTEST_DEBUG=1` prints every frame). Rigs run with the governor off unless `rig.governed`.
 - The checks can fail: `./build/wftest --negative` (22 wrong models; `WFTEST_NEGATIVE=name`
-  runs one check's), `tools/mutate.sh` (17 mutants, arm64, 320x180, perl alarm at 300 s).
+  runs one check's), `tools/mutate.sh` (21 mutants, arm64, 320x180, perl alarm at 300 s).
 - No dead controls: `python3 tools/sweep.py` (`--bare` drops the contexts).
 - Render cost: `./build/wftest --bench` (720p, 1080p); `--bench4k` adds one 4K run.
 - `WFTEST_RENDERER=software` runs any of it on Apple's software renderer.
@@ -68,7 +80,38 @@ Read `AGENTS.md` before touching the integrator (`DriverModel::Run`), Bl(x) and 
   after a shader change, `python3 demo/tools/check_shaders.py --write`. verify.sh fails until
   you do. Against wftest: `python3 demo/tools/crosscheck.py --wftest build/wftest`.
 
+## Arena presets
+- SW Woofer (`presets/arena/Video Effects/SW Woofer/`) has six, all Arena-only (no Preset
+  control): Kick Pump, Bottoming Out, Midwoofer Breakup, Paper Cone, Raking Light, Long Lens.
+  Ledger `WF01` (`arena_presets_embed(woofer_core … WF01)`).
+- **`presets/arena.json` is hand-written.** Edit it, then
+  `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`
+  for `presets/arena/**.xml`, compiled in by `cmake/ArenaPresets.cmake`. Commit both. verify.sh's
+  "Arena presets" step runs `build . --check` (`ARENA_PRESETS_KIT` overrides the path; skipped
+  loudly without the backend checkout).
+- `keep`: Audio Input, Channel, FFT Law, Audio, Size, Status Lamp, View, Mix, Opacity. Never
+  the Height view in a preset (it can flash); measure any new preset for flashes with xenon's
+  flashcheck rule through `--pipe` (every preset now: 0 transitions a second).
+- `presets/arena-schema.json` is `arena_presets.py harvest <worktree>` against a running Arena;
+  redo it when a control changes. `check` and `shots` need Arena restarted on the new build.
+- `source/ArenaPresets.{h,cpp}` and `cmake/ArenaPresets.cmake` are vendored by the kit's
+  `sync.sh`; edit the master. The constructor calls `installBundled` (not under
+  `__EMSCRIPTEN__`), which writes only inside Arena/Avenue, once per process, and never deletes:
+  keep preset names stable once shipped. `build-wasm.sh` and `check_shaders.py` skip
+  `ArenaPresets.cpp`.
+
 ## Notes
+- **The constructor lists nothing, opens nothing, touches no disk outside Resolume** (inside
+  Resolume, `installBundled` writes the presets) **and starts no thread**: Arena overtakes a
+  slow constructor (eidophone's crash), and its scan dlcloses the bundle while dyld's loader
+  lock is held. Never start a thread from a constructor or a static. Slow one-time work (the
+  device list, the profile table, the log folder) is the first InitGL's. Before it the Audio
+  Input menu has two entries.
+- **A host-bound pixel-unpack buffer breaks `glTexImage2D(nullptr)` allocation**, not only
+  uploads: ProcessOpenGL unbinds it and resets the unpack store first; `ScopedGLState` puts the
+  host's back.
+- **Software-renderer timings swing ~10x under load**: never tighten `--worstframe` from a quiet
+  run.
 - **The physics is on the CPU in double at the audio rate**: RK4, two substeps per 32 kHz tap
   sample, Catmull–Rom between samples (so the trace runs one sample behind the volts), the
   modes discretised exactly. Every sample's state goes into a 0.256 s ring (the stop is
@@ -105,7 +148,9 @@ Read `AGENTS.md` before touching the integrator (`DriverModel::Run`), Bl(x) and 
 
 ## Diagnostics
 
-`source/Diag.{h,cpp}`: log file only, no crash handler (this runs inside Resolume).
+`source/Diag.{h,cpp}`: log file only, no crash handler (this runs inside Resolume). The folder is
+made with mkdir(2), never a shell, by InitGL's first line (or the preset installer's logger
+inside Resolume), never by the constructor.
 
     ~/Library/Logs/woofer/woofer.YYYY-MM-DD.log
     %LOCALAPPDATA%\woofer\logs\woofer.YYYY-MM-DD.log

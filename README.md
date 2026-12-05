@@ -4,7 +4,10 @@
 > (Anthropic), directed and reviewed by a human author. **It has run in Resolume only briefly,
 > on one layer over a still (Arena 7.29.0 on a Mac, 7.27.1 on Windows), and it has never opened
 > a live audio device. In Arena on the Mac, Resolume's own FFT moves the cone with a demo drum
-> loop playing, but only a little at the default Drive: about 4% of its stroke at the peaks.** What's established is established
+> loop playing, but only a little at the default Drive: about 4% of its stroke at the peaks.**
+> v0.1.2 has been loaded in Arena 7.29 on the Mac only through Arena's REST API: its six presets
+> were listed, recalled exactly and each drawn there as a still on a test picture, never watched
+> moving. v0.1.2 on Windows: WINDOWS_PENDING. What's established is established
 > by an offline harness, `wftest`, that drives the real plugin class through the same
 > `ProcessOpenGL` a host calls, in a headless GL context on a synthetic clock, on this Mac's GPU
 > at two rasters, and feeds it audio through the same earshot `feed()` path a device would use.
@@ -13,7 +16,7 @@
 > **never passes Xmech** at any substep; a sine inside the motor's linear range makes no
 > harmonic above **−175 dB**, and in a box the air spring's second harmonic is the one
 > second-order perturbation theory predicts to **1e-5**. The same audio at 24, 30, 60 and 144
-> fps gives a **bit-identical** trace. **19** deliberately wrong models and **17** one-character
+> fps gives a **bit-identical** trace. **22** deliberately wrong models and **21** one-character
 > mutants of the shipped code are all caught. What the cone looks like beyond the datasheets'
 > numbers (its profile, its breakup modes, how hard the stop is) is **chosen**, not measured:
 > see [Status](#status).
@@ -111,6 +114,16 @@ is remembered by name, so a composition reopened on another day finds the same d
 device that has gone shows as missing rather than quietly becoming another one. **Rescan
 Inputs** lists what is plugged in now. The device is opened off the render thread.
 
+**From v0.1.2 the input list is made when the effect first draws, not when it is added.** v0.1.1
+listed the inputs in every constructor, about 150 ms the first time (CoreAudio's first list).
+Arena creates a plugin while it is still tearing down the last one, and a constructor that slow
+is the pattern that crashed Arena when a sibling plugin, eidophone, was tested; woofer itself
+was never seen to crash Arena. Now the list is made once per Resolume session, the first time a
+woofer draws, and every woofer shares it. Until then the Audio Input menu shows only "None (host
+FFT)" and "System default". A device plugged in later needs **Rescan Inputs**. A composition
+that saved a device stays on Resolume's FFT until the list is in, then opens the device by name,
+or shows it as missing.
+
 **On macOS the microphone permission belongs to Resolume, not to this plugin.** The first time
 any plugin inside Resolume opens an input, macOS asks whether *Resolume* may use the
 microphone. If that was refused, macOS hands Resolume silence rather than an error: the lamp
@@ -165,19 +178,83 @@ The output is **opaque**: alpha is mix(clip alpha, 1, Mix). Where the clip is tr
 bare driver shows (a dark cone, a grey flange); outside the driver the clip carries on across
 the baffle, unlit.
 
+## Presets in Resolume's preset menu
+
+From v0.1.2, Resolume's own preset menu (the dropdown at the top of the effect's panel) has six
+presets for SW Woofer. Woofer has no Preset control, so all six are Arena-only:
+
+- **Kick Pump**: the 30 cm sub, coil centred, in a bigger box (Qtc 0.5), Drive +20 dB, a
+  12 ms exposure, glossy under a light 30° up: it pumps hard on the kick; on a
+  loud master it still bottoms on many hits.
+- **Bottoming Out**: the 18 in PA sub in a small box (Qtc 0.9), half the Xmax, the coil well off
+  centre (+0.25) and Drive at full (+30 dB): the peaks flatten, the coil hits its stop and drifts,
+  and the lamp flashes white.
+- **Midwoofer Breakup**: the 18 cm midwoofer close up (Camera 1.2), its breakup modes an octave
+  up (×2), Ripple 600 ×, Drive +12 dB and a short 4 ms exposure.
+- **Paper Cone**: the 10 cm full-range, breakup ×4 and Ripple at full (1000 ×), no motion blur,
+  matt (Gloss 0.15) under a high light (60°) with more fill.
+- **Raking Light**: the 30 cm sub at the defaults' Drive, lit from 15° above the cone and from
+  the side (Turn 90°), almost no fill and full gloss, so every ripple and crease of the roll
+  catches the light; a 20 ms exposure.
+- **Long Lens**: the 26 cm woofer in a small box (Qtc 1.1), Drive +20 dB, seen from as far as
+  Camera goes (5 diameters), so the perspective barely swells.
+
+Drive is relative to the input's level, so how often Bottoming Out (and, on a loud master, Kick
+Pump) hits the stop depends on how loud your music is. The presets leave Audio Input, Rescan
+Inputs, Channel, FFT Law, Resolume's Audio setting, Size, Status Lamp, View, Mix and Arena's own
+Opacity alone, so they never change where the sound comes from, the framing or the view. None of
+them uses the Height view.
+
+There's nothing to install. The first time Arena or Avenue loads woofer, it writes them into
+`Documents/Resolume Arena/Presets/Video Effects/SW Woofer/` (Avenue's own folder in Avenue)
+before Resolume reads that folder. Woofer only replaces a preset it wrote and you haven't edited:
+edit one and yours stays, delete one and it stays gone. Delete the folder to get them all back,
+or set `STOATWORKS_ARENA_PRESETS=off` to stop it writing anything. Outside Resolume it writes no
+presets.
+
+**Flashing.** Every preset, and the defaults, was measured offline for flashes over 10 s at
+60 fps on the harness's music and on Resolume's FFT: none made a single flash, over the whole
+picture or in any third of it. The lamp's white flash on a stop hit is a few pixels.
+
 ## Status
 
-**v0.1.1, 19 November 2026: Resolume's FFT read as Arena 7.29.0 was measured to send it, at the
-host's sample rate** (earshot `02306da`; v0.1.0 was 18 November). **Run in Resolume only briefly,
-on one layer over a still; there Resolume's FFT moves the cone a little with music playing (about
-4% of its stroke at the peaks at the default Drive), and no live audio device has ever been
-opened.**
+**v0.1.2, 5 December 2026: fixes for how Resolume runs a plugin, and six presets in Resolume's
+own menu** (v0.1.1, 19 November, read Resolume's FFT as Arena 7.29.0 was measured to send it, at
+the host's sample rate, through earshot `02306da`; v0.1.0 was 18 November). **Run in Resolume
+only briefly, on one layer over a still; there Resolume's FFT moves the cone a little with music
+playing (about 4% of its stroke at the peaks at the default Drive), and no live audio device has
+ever been opened.**
+
+### Fixed in v0.1.2
+
+- **Keyed clips' soft edges are no longer darker.** Resolume hands an effect its clip
+  premultiplied by alpha, and woofer printed it as if it weren't, so a half-transparent edge
+  came out far too dark (71–73 codes off in `--premul` on v0.1.1's code). Opaque clips are
+  unchanged.
+- **On Resolume's FFT the cone moves the same in the preview, the output and the thumbnails.**
+  Resolume draws each frame more than once at the same time; on v0.1.1 each repeat draw zeroed
+  the bands' previous levels, so a frame drawn three times drove the cone differently from one
+  drawn once (up to 25 mm apart in `--repeat`). An audio input was never affected.
+- **On a slow or software renderer a frame takes tens of milliseconds, not seconds.** On Apple's
+  software renderer a frame took 1.7 s at 1080p and 7 s at 4K, which stalls a host. Woofer now
+  times its own drawing on the GPU and keeps it to about a 60th of a second: first it takes fewer
+  motion-blur steps (the exposure gets coarser), then it draws at up to a quarter of the
+  resolution each way and scales up. On that renderer a 1080p frame now takes about 26 ms and a
+  4K one about 100 ms. A GPU that keeps up is never limited, and the picture there is unchanged.
+- **Adding woofer no longer lists the audio inputs** (about 150 ms on v0.1.1): see [Where the
+  audio comes from](#where-the-audio-comes-from).
+- **Resolume's drawing state is handed back as it was found.** v0.1.1 left the host's program,
+  two texture units, its read framebuffer and its pixel-store settings changed after a frame, and
+  with a host's pixel-unpack buffer bound its own picture was wrong.
+- **The log folder is made without a shell**, so a quote in the home folder's path no longer
+  stops the log being written.
 
 ### Measured offline, on macOS
 
 `tools/verify.sh` passes on this machine (Apple Silicon, macOS 26) against a fresh universal
-Release build (19 November 2026). Every check below runs at **two rasters**, 1280×720 and
-320×180, and the picture checks again on **Apple's software renderer** at 320×180. Audio is
+Release build of v0.1.2 (5 December 2026), its oxbow host step and its "Arena presets" step
+included. Every check below runs at **two rasters**, 1280×720 and 320×180, and the picture
+checks again on **Apple's software renderer** at 320×180. Audio is
 synthetic, fed through earshot's `feed()`; the device menu runs on earshot's scripted capture
 backend. **No step opens or lists a real audio device.**
 
@@ -198,9 +275,16 @@ backend. **No step opens or lists a real audio device.**
 | `--fallback` | no input, bin 0 pulsing: the cone pumps, its strongest frequency **63 Hz**, **64 000** samples over 120 frames at 1/60 s, the lamp **amber**; the same with a millisecond host clock at 4.99e8; the top band alone moves it **1.8e-5** as much |
 | `--hostbins` | Resolume's 64 bins built as Arena 7.29.0 was measured to build them (2048-point Hann, 16 fine bins a bin, held 2048 samples), nothing fed, at 48 and 44.1 kHz: earshot reads them at the host's rate; a 100 Hz tone gives the 20–200 Hz band **√(180/375) = 0.6928** of bin 0's level to **4e-8** (0.7228 at 44.1 kHz), and bin 0's energy splits between it and the 200–800 Hz band with nothing lost (to 4e-7); the cone's 63 Hz stroke is the closed form's for that share to **0.2 %** (5.7 % of Xmech); every kick of a 128 BPM loop pumps it (17.7–19.5 % of Xmech), its hats alone **4.3e-6** as much; FFT Law and the host's rate changed in the same frame both land (Log Power at 44.1 kHz, then Linear Mag at 96 kHz: the band at √(180/750) to 4e-8); a rate of 0 keeps 48 kHz. Built against earshot 8124191 it fails 7 measurements, and against a build that configures the law and the rate separately, 2 |
 | `--devices` | scripted backend: the menu by name and key; Running and green, no stop hit; frames during a 300 ms open take **2.2–3.2 ms** more than the longest frame before it (≤ 100); Silent and steady red; a saved device that has gone is Missing and blinks, nothing opened in its place; Rescan reopens it by name |
+| `--premul` | a premultiplied clip at coverage 0.25 and 0.5 prints, in linear light, as the mix of the clear and the opaque clip: **0.000 codes** off (≤ 1), on the GPU and the software renderer; v0.1.1's code was 71–73 codes off |
+| `--repeat` | 90 frames drawn once and three times at one host time, an input and the fallback, seconds and milliseconds: **0** floats of the picture and **0** trace samples differ; on v0.1.1's code the fallback differed in 46 933 of 47 466 samples |
+| `--glstate` | a dirtied host state through InitGL, 30 frames at full size and through the coarse buffer, and DeInitGL: **nothing** changed, the picture **0 codes** from a clean host's, on the GPU and the software renderer; v0.1.1 changed the program, both texture units, the read framebuffer and the unpack store, and drew 255 codes wrong |
+| `--construct` | seven constructors with a device list made to cost 150 ms: the process's first **0.055 ms** (< 1; v0.1.1 151 ms), none lists or makes earshot's engine or writes to disk; the first InitGL lists once, into every menu; a saved input waits on the host FFT, then opens by name or goes Missing; Rescan; InitGL makes the log folder with mkdir(2) through a path with a quote in it |
+| `--governor` | at a given cost a pixel-row, the exposure rows and the coarse buffer it plans (16 rows at 1/1 down to 1 row at 1/4, at most 1/60 s of GPU time); this GPU is never limited; a coarse frame blitted up is **0.30–0.63 codes** from full size on average (≤ 1); on the software renderer it is limited |
+| `--worstframe` | the slowest of 12 frames after the first three, the defaults on the music: **3.0 ms** at 720p on this GPU; in verify.sh, **25.3 ms** at 1920×1080 on the software renderer (≤ 250; v0.1.1 1737 ms, and 7076 ms at 4K, now 100 ms) |
 | `--pipe` | 2.5 frames in, exactly 2 out, with the track and with `--wav`; bad cues, settings and WAVs refused; a closed stdout (`\| head -c 1`) exits 1, not 141 |
 | `--negative` | **22** deliberately wrong models, **22** caught |
-| mutation | **17** one-character mutants of the shipped GLSL and C++, **17** caught |
+| mutation | **21** one-character mutants of the shipped GLSL and C++, **21** caught |
+| Arena presets | the preset XML compiled into the plugin is what `presets/arena.json` says |
 | `tools/sweep.py` | all **19** sweepable controls measurably change the picture, with and without their contexts |
 | shaders | both compile through `glslc`, not merely through Apple's driver |
 | the bundle | universal (`x86_64 arm64`), exports `plugMain`, ad-hoc signs; `oxbow` reads `SW Woofer` / `WF01` / `effect` and renders through it |
@@ -209,7 +293,14 @@ Render cost: see [AGENTS.md](AGENTS.md#cost). macOS only.
 
 ### In Resolume
 
-- **Arena 7.29.0 on an Apple Silicon Mac**, with the release workflow's universal bundle (signed
+- **v0.1.2 in Arena 7.29 on an Apple Silicon Mac** (5 December 2026), the build `verify.sh`
+  checks, through Arena's REST API: it loaded, all six presets were listed in Resolume's menu and
+  each recalled exactly, and each was drawn there as a still on a test picture. The stills are
+  silent, so the cone sat at rest in every one; none was watched moving, and nothing else in
+  v0.1.2 was checked in Arena. The fixes above are proven by the harness against what Arena
+  does, not watched in Arena.
+- **v0.1.2 on Windows:** WINDOWS_PENDING.
+- **Arena 7.29.0 on an Apple Silicon Mac** (v0.1.0 and v0.1.1), with the release workflow's universal bundle (signed
   ad hoc), mounted over Arena's REST API in a new composition, on one layer over a white still,
   with the Audio buffer on Composition and Audio Input on None (host FFT): it registers as
   `SW Woofer` / `WF01`, an effect, with all 28 parameters shown (Opacity and the 27 declared);
@@ -291,8 +382,10 @@ Render cost: see [AGENTS.md](AGENTS.md#cost). macOS only.
   self-shadowing, sound out.
 - The defaults were chosen over seven of Resolume's bundled clips through `--pipe`, with their
   own soundtracks and a mix of them mastered to −12 dBFS, looked at as stills, not in a show.
-- No presets and no OpenFX port. The [user guide](https://stoatworks-labs.com/software/woofer/guide/)
-  is `docs/USER-GUIDE.md`.
+- **The governor has only met Apple's software renderer**, in the harness. How much it takes
+  off on another slow renderer, inside Resolume, is unmeasured.
+- No Preset control (the six presets are Arena-only) and no OpenFX port. The [user
+  guide](https://stoatworks-labs.com/software/woofer/guide/) is `docs/USER-GUIDE.md`.
 
 ## Browser demo
 
@@ -308,7 +401,8 @@ fallback. Audio Input, Rescan Inputs and the live-device path are not in the bro
 the page matched `wftest`'s on the same settings and audio to one 8-bit code in five cases (the
 fallback case does not match, and [AGENTS.md](AGENTS.md#browser-demo) says why). It opens in the
 Lit view; the Height view can flash with loud music, and the page says so at the top. It is a
-demo, not the plugin, and the page lists what it leaves out.
+demo, not the plugin, and the page lists what it leaves out. Resolume's preset menu isn't on the
+page (it keeps its own eleven presets), and the governor is off there.
 
 ## Build
 
@@ -333,7 +427,8 @@ cmake --install build
 The last one copies `Woofer.bundle` into `~/Documents/Resolume Arena/Extra Effects`. Restart
 Arena and it is under Effects as **SW Woofer**.
 
-Windows needs Visual Studio 2022 and vcpkg (for GLEW). It has never been built.
+Windows needs Visual Studio 2022 and vcpkg (for GLEW). The release DLL is built on GitHub's
+Windows runner by `.github/workflows/release.yml`.
 
 ## Building and testing
 
@@ -344,8 +439,9 @@ OXBOW=/path/to/oxbow tools/verify.sh
 That's the whole lot: shader hygiene and `glslc`, the submodule pin and the earshot snapshot, a
 fresh universal build with no warnings, the bundle's architecture, plist and ad-hoc signature, a
 host's view of it through `oxbow` (required), every check at two rasters and the picture checks
-on the software renderer, `--offline` with no GL context, the pipe, the negative controls, the
-mutants, the sweep for dead controls and the render cost. `CLAUDE.md` lists the checks one by
+(premultiplied clip, GL state and governor included) on the software renderer, the worst frame on
+the software renderer at 1920×1080, `--offline` with no GL context, the pipe, the negative
+controls, the mutants, the sweep for dead controls, the Arena presets and the render cost. `CLAUDE.md` lists the checks one by
 one; `./build/wftest --all` runs them all.
 
 A clip through it, with its soundtrack:

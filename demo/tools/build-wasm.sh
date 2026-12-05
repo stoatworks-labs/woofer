@@ -24,7 +24,8 @@
 #             profile table and the roll (Profile.cpp), the RGBA32F table it
 #             uploads every frame, every uniform it sets and the GL state it
 #             saves and puts back. Everything but the registration
-#             (PluginEntry.cpp), whose job the page does.
+#             (PluginEntry.cpp), whose job the page does, and the Arena
+#             preset installer (ArenaPresets.cpp), which needs Resolume.
 #   external/earshot   the snapshot at 02306da, unpatched, built as its CMake
 #             builds it with EARSHOT_CAPTURE=OFF: src/NoCapture.cpp in place of
 #             miniaudio (Miniaudio.cpp and MiniaudioImpl.cpp are NOT compiled,

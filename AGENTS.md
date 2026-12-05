@@ -7,6 +7,17 @@ departs from it).
 
 ## Status
 
+**v0.1.2, 2026-12-05 (not yet tagged)**: the host fixes under "Resolume's habits, found for
+v0.1.2" in the traps (the device list at the first InitGL, the premultiplied clip, the
+fallback's repeat draws, `ScopedGLState`, the GPU-time governor, Diag's mkdir(2)) and six
+Arena-native presets (*Arena-native presets* below). `OXBOW=… tools/verify.sh` passes against a
+fresh universal build of 0.1.2 (2026-12-05): 21 checks at both rasters, nine on the software
+renderer, `--worstframe` at 1920x1080 there, 22 of 22 negative controls, 21 of 21 mutants,
+19 of 19 controls alive, oxbow, and the "Arena presets" step. In Arena 7.29 on this Mac, 0.1.2
+has only been driven through REST: loaded, every preset listed and recalled exactly
+(`arena_presets.py check`) and drawn as a still on a test picture (`shots`; the stills are
+silent, so the cone sits at rest), nothing watched moving. v0.1.2 on Windows: WINDOWS_PENDING.
+
 **v0.1.1, released 2026-11-19, public at `github.com/stoatworks-labs/woofer`** (v0.1.0
 2026-11-18). 0.1.1 is earshot `02306da`, which reads Resolume's bins as Arena 7.29.0 was measured
 to send them and shares each among the bands it overlaps, and the host's sample rate from
@@ -107,6 +118,25 @@ lit as a heightfield. Audio drives the mechanism, never a parameter wobble.
   cannot match, so it goes Missing (never the default); Rescan resolves it by name when the
   device returns. `selectDevice` only when the value changes (any select ends a `feed()`).
   `WOOFER_NO_DEVICES=1` keeps the list empty without asking CoreAudio (verify.sh's oxbow run).
+  **From 0.1.2 the list is the process's, made by the first InitGL** on the calling thread
+  (`AudioInput::Refresh(false)`), never by a constructor and never by a thread; Rescan
+  (`Refresh(true)`) lists afresh on the spot. A menu made before the list holds only "None
+  (host FFT)" and "System default" and takes the list in at its next frame or parameter
+  (`Poll`, an atomic generation). A device key set before the list is held on the host FFT
+  (`pendingKey`), never Missing, then opened by name or reported Missing once the list is in.
+  earshot's Engine is made at its first use (`eng()`), the 512 KB profile table in InitGL.
+  v0.1.1 listed in every constructor, 151 ms the first.
+- **The governor (0.1.2).** Each pixel inside the cone runs the lit shading once per exposure
+  row (16 at 8 ms). `GL_TIME_ELAPSED` around the draw, read only once available (never waited
+  on, four queries in flight), gives a cost per pixel-row, the median of the last three; a
+  frame draws at most `frameBudget` (1/60 s) of GPU time: fewer exposure rows first (never under
+  one), then a coarse buffer up to `kMaxScale` (4) each way, blitted up. Until a reading exists,
+  at most `kUnmeasuredWork` pixel-rows. A GPU that keeps up is never limited. An OpenGL ES
+  context (the demo's WebGL2) has no `GL_TIME_ELAPSED` and is not asked: the governor is off
+  there. Software renderer 1080p 1737 → 26 ms a frame, 4K 7076 → 100 ms.
+- **The clip is premultiplied (0.1.2).** Arena hands effects premultiplied RGBA; the shader's
+  `straight()` divides by alpha before the clip is printed on the cone and the baffle. Opaque
+  clips are unchanged. v0.1.1 read it as straight: a soft key's edge 71–73 codes too dark.
 - **A stalled host** drops the oldest audio: at most one second (`kMaxPull`) is taken from the
   tap in a frame.
 - **Defaults** (below) moved from the spec's after Resolume's clips: Drive +6 → +18 dB,
@@ -156,6 +186,13 @@ ramping, not the work. The integration costs about **0.13–0.15 ms a frame** at
 substeps and four exact mode updates per sample). earshot's `update()` is the largest CPU item,
 about 0.5 ms, all of it analysis woofer does not use (earshot's own AGENTS.md: mean 0.6 ms);
 there is no switch to turn it off.
+
+The table above is with the governor never limiting (a GPU keeps up). verify.sh's bench on
+2026-12-05, on a busy machine, gave 0.55 ms (720p) and 0.76 ms (1080p) of GPU time. On Apple's
+software renderer, `--worstframe` (wall clock with `glFinish`, the slowest of 12 frames after
+three): 1080p 1737 ms a frame on v0.1.1's code, 25–27 ms on 0.1.2's (1 row at 1/4); 4K 7076 ms,
+now 100 ms. Its first frame is still ~400 ms (before any GPU reading, `kUnmeasuredWork` rows).
+`WFTEST_DEBUG=1` prints each frame's time, rows, divisor and cost.
 
 ## The traps actually hit
 
@@ -227,6 +264,45 @@ there is no switch to turn it off.
 - **`--hostfft` would have sat beside the `--host-fft` source flag**: the 0.1.1 check is
   `--hostbins`.
 
+### Resolume's habits, found for v0.1.2
+
+Each was a real defect, and each new check but `--governor` was run against v0.1.1's code
+and failed there (`--worstframe` on the software renderer only; on a GPU v0.1.1 passes it).
+
+- **A constructor that lists devices is the eidophone crash's pattern.** Arena 7.29
+  deinitialises a plugin on another thread while it instantiates the next, and the SDK's
+  instantiateGL reads its prototype again after the constructor returns, so a slow constructor
+  is overtaken (eidophone's EXC_BAD_ACCESS in instantiateGL, 2026-12-05, behind a 146 ms device
+  list). v0.1.1 listed CoreAudio and built earshot's Engine in every constructor: 151 ms the
+  first. Woofer was never seen to crash Arena; it had the same shape. **Never start a thread from
+  a plugin constructor or a static**: Arena's scan dlcloses the bundle at once, and dlclose holds
+  dyld's loader lock while a thread still runs in it. **Slow one-time work goes in the first
+  InitGL**, on the calling thread. `--construct` times the process's first constructor with the
+  scripted list made to cost 150 ms (0.055 ms now).
+- **Before the first InitGL the Audio Input menu has two entries** (None (host FFT), System
+  default). Anything that reads the menu before InitGL (`wftest --list`, a check) must take the
+  list first (`TakeDeviceListForTest`).
+- **A host-bound pixel-unpack buffer breaks `glTexImage2D(nullptr)` allocation, not only
+  uploads**: with one bound the "null" is an offset into the host's buffer. ProcessOpenGL
+  unbinds it and resets the unpack pixel store (alignment, row length, skips) before the table's
+  upload and the coarse buffer's allocation. `ScopedGLState` (`GLState.h`) saves and restores program, textures on units 0–1, draw/read framebuffers, renderbuffer,
+  unpack buffer, pixel store and blend equations; InitGL and DeInitGL are wrapped too. v0.1.1
+  changed the program, both units, the read framebuffer and the unpack store, and drew 255 codes
+  wrong under a dirtied host.
+- **The fallback zeroed the bands' previous levels on a draw with no elapsed time**, so the
+  ramp across a repeat draw started from 0: on Resolume's FFT three draws an instant drove the
+  cone up to 25 mm away from one draw. The feed path was never affected. `--repeat`.
+- **Arena's effect input is premultiplied.** See the decision above; `--premul`.
+- **Software renderer timings swing ~10x under load.** `--worstframe`'s limit (250 ms) is ~10x
+  the unloaded 1080p figure; never tighten it from a quiet run.
+- **The picture checks run with the governor off** (`Rig::governed` false, the default:
+  `SetFrameBudgetForTest(0)`), so they measure the model's picture whatever the renderer costs;
+  `--governor` and `--worstframe` set `rig.governed`.
+- **Diag made its folder through `std::system("mkdir -p '…'")`**, and a quote in `$HOME` ended
+  the shell's quoting: no folder, no log. Now mkdir(2) one component at a time, from InitGL; the
+  preset installer's logger (`presetLog`) calls `diag::init` itself, since it logs from the first
+  constructor inside Resolume.
+
 ### earshot, as a first consumer found it (nothing patched)
 
 - **A Silent device still reports `Source::Device`.** The lamp must read `CaptureState` to show
@@ -252,6 +328,16 @@ there is no switch to turn it off.
 
 ## Verified, and assumed
 
+Added for v0.1.2 (2026-12-05, same machine, `verify20-woofer.log`): `--premul` 0.000 codes at
+coverage 0.25 and 0.5 (v0.1.1: 71–73); `--repeat` 0 floats and 0 samples apart drawn three times
+(v0.1.1: the fallback 46 933 of 47 466 samples, 25 mm); `--glstate` nothing changed, 0 codes
+(v0.1.1: five items, 255 codes); `--construct` 0.055 ms, one list for two InitGLs (v0.1.1:
+151 ms, five lists by constructors); `--governor` 14 measurements on the GPU, 12 on the software
+renderer, which it limits; `--worstframe` 3.0 ms at 720p on the GPU, 25.3 ms at 1080p on the
+software renderer (v0.1.1: 1737 ms). `--all` is 21 checks and 196 measurements. The "Arena
+presets" step is green. In Arena 7.29 on macOS, through REST: loaded, all six presets listed
+and recalled exactly, each drawn as a still; never watched moving.
+
 Verified, by `tools/verify.sh` on 19 November 2026 (numbers in README's Status): every claim in
 the table there, at 1280x720 and 320x180 on this Mac's GPU, the picture checks again on Apple's
 software renderer; the physics checks with no GL context; the negative controls and mutants;
@@ -267,7 +353,9 @@ linear, 64 of 375 Hz at the engine's 48 kHz, new every 2048 samples, and `Beat 0
 mean of 0.0199 and a peak of 0.109 in bin 0, well under 1.
 
 Not done: a live device; music inside Resolume beyond Arena's demo stems on its FFT (which
-moves the cone, a little at the default Drive: README "In Resolume"); presets, an OpenFX port. Windows is built by CI (MSVC,
+moves the cone, a little at the default Drive: README "In Resolume"); a Preset control (the six
+presets are Arena-only), an OpenFX port; the governor on any slow renderer but Apple's software
+one, and inside Resolume at all. Windows is built by CI (MSVC,
 no warnings in woofer or earshot) and gated in Arena on win-lab; the user guide is
 docs/USER-GUIDE.md and the browser demo is demo/.
 
@@ -295,6 +383,15 @@ One line per check.
 - `--hostbins`: no GL; the share to 1e-3 (float arithmetic on the same bins), the split and the
   stroke to 1 %, all CPU.
 - `--devices`: state, and the lamp off the picture; one wall-time limit, generous by design.
+- `--premul`: 1 code in linear light; passes on the software renderer.
+- `--repeat`: bit for bit within one context: the same draws, the same state.
+- `--glstate`: state is API, not raster; the picture exact against a clean host in the same
+  context. Passes on the software renderer.
+- `--construct`: no picture; one wall-time limit (1 ms) against a 150 ms list.
+- `--governor`: the plan is arithmetic on a given cost; the measured half asks only "limited or
+  not" (a GPU ~1e-10 s a pixel-row, the software renderer ~2e-6), and the blit to 1 code on
+  average.
+- `--worstframe`: wall clock, 250 ms against ~25 ms; loose on purpose (above).
 
 ## The negative controls and mutants
 
@@ -325,16 +422,21 @@ One line per check.
 | hostbins | a host bin's whole energy to every band it touches, not shared (`hostWholeBin`) |
 | devices | menu values are positions, not keys |
 
-`tools/mutate.sh`, 17 one-character mutants of the shipped code, each built arm64 and run at
+`tools/mutate.sh`, 21 one-character mutants of the shipped code, each built arm64 and run at
 320x180 under a 300 s alarm with `WFTEST_FIRST_FAILURE=1`, all caught (88 s in all): GLSL —
 the clip fetched mirrored through the centre, the table read a bin off, the paint read from the
-normal's z, the diffuse normalisation doubled (`--rest`), the Height view's rest at 0.6
+normal's z, the diffuse normalisation doubled (`--rest`), the premultiplied clip read as straight
+twice over (`--premul`), the Height view's rest at 0.6
 (`--pumping`), the driver transparent (`--alpha`); C++ — the air spring pushing the wrong way,
 Catmull–Rom's tangent, α = (Qtc/Qts)² − 2 (`--smallsignal`), the adiabatic exponent's sign
 (`--harmonics`), the coil's offset applied backwards (`--drift`), the pinhole's depth sign
 (`--magnify`), the roll's arc solve (`--surround`), the fallback's sines 1.5× too high, the
 clock-unit vote upside down, the amber lamp off-colour (`--fallback`), a remembered key resolved
-backwards (`--devices`).
+backwards (`--devices`), a key saved before the list resolved backwards (`--construct`), the
+governor's allowance inverted (`--governor`), the table's unit not saved or put back
+(`--glstate`). The six 0.1.2 checks have no `--negative` models of their own: `--premul`, `--repeat`,
+`--glstate`, `--construct` and `--worstframe` (on the software renderer) fail on v0.1.1's code,
+and `--premul`, `--construct`, `--governor` and `--glstate` each catch a mutant here.
 
 ## The sweep's honest list
 
@@ -367,6 +469,50 @@ more clearly. Audio Input and Rescan Inputs are not swept (no device may be touc
 - **Registration.** The About headers and ATTRIBUTIONS.md are hand copies until woofer is in
   the website's projects.json and stoatworks-backend.
 
+## Arena-native presets (v0.1.2)
+
+Six presets in Resolume's own preset menu, written by the fleet kit
+(`~/Projects/infrastructure/stoatworks-backend/resolume-presets/`), ledger keyed `WF01`: Kick
+Pump (30 cm, Qtc 0.5, offset 0, Drive +20 dB, 12 ms, light 30°, Ambient 0.15, Gloss 0.9), Bottoming
+Out (18 in PA, Qtc 0.9, Xmax ×0.5, offset +0.25, Drive +30 dB, 16 ms), Midwoofer Breakup (18 cm,
+Breakup ×2, Drive +12 dB, Camera 1.2, 4 ms, Ripple 600, light 50°, Gloss 0.7), Paper Cone (10 cm,
+Breakup ×4, Ripple 1000, Exposure 0, light 60°, Ambient 0.35, Gloss 0.15), Raking Light (30 cm,
+offset +0.1, light 15° turned 90°, Ambient 0.05, Gloss 1, 20 ms) and Long Lens (26 cm, Qtc 1.1,
+Drive +20 dB, Camera 5). `arena_presets_embed(woofer_core … WF01)` in CMakeLists.txt. Every one sets Driver, Box Qtc, Xmax, Coil Offset, Breakup, Drive,
+Camera, Exposure, Ripple, Light Angle, Light Turn, Ambient and Gloss.
+
+- **There is no Preset control, so every preset is Arena-only and `presets/arena.json` is
+  written by hand.** Edit it, then run
+  `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`,
+  which writes `presets/arena/**.xml`. `cmake/ArenaPresets.cmake` compiles that in, so commit
+  both: the build needs nothing but CMake. verify.sh's "Arena presets" step runs the kit's
+  `build . --check` and fails if the XML is stale; it is skipped loudly when the kit is missing
+  (`ARENA_PRESETS_KIT` overrides the path).
+- **Values are the host's 0..1**; Driver is written by option NAME, looked up in
+  `presets/arena-schema.json`'s stored values, never by position.
+- **`keep` (no preset touches them):** Audio Input, Channel, FFT Law, Audio (Resolume's own),
+  Size, Status Lamp, View, Mix and Arena's Opacity. Rescan Inputs is an event and the About block
+  text and buttons: never carried. No preset may use the Height view (it can flash).
+- **Drive is relative to the input's level**, so how often Bottoming Out (and Kick Pump on a
+  loud master) bottoms depends on the music. Kick Pump's Drive is 0.8 (+20 dB), not the 0.88
+  (+24 dB) measured, yet on the harness's loud music it still hit the stop 570 times in 10 s.
+- **Flashing** (measured 2026-12-05 through `wftest --pipe` with xenon's flashcheck rule, a
+  scratch script not in the repo, 600 frames at 60 fps; the harness's card and
+  flat grey on the track, and the card on the host-FFT spectrum): every preset and the defaults
+  0 transitions a second, whole frame and worst third-of-frame window; the Height view on grey,
+  the positive control, 10 and 17 as recorded under *Browser demo*. The lamp's white flash on a
+  stop hit is a few pixels.
+- **Against a running Arena:** `arena_presets.py harvest <worktree>` re-reads the control list
+  into `presets/arena-schema.json` (redo it when a control changes); `check` and `shots` need
+  Arena restarted on the new build, because it reads the preset folder once, at startup.
+- **The install:** the constructor calls `installBundled` once per process, only inside Arena or
+  Avenue (not in the wasm). It replaces only a preset it wrote and the user hasn't edited, and
+  never deletes one, so a renamed or dropped preset stays on users' disks: keep the names stable.
+  `STOATWORKS_ARENA_PRESETS=off` stops it. `source/ArenaPresets.{h,cpp}` and
+  `cmake/ArenaPresets.cmake` are vendored by the kit's `sync.sh`: fix the master, never here.
+- In Arena 7.29 on macOS all six were listed, recalled exactly and drawn as stills, never
+  watched moving.
+
 ## Browser demo
 
 https://woofer-demo.stoatworks-labs.com/ (2026-11-18), from `demo/`, deployed by
@@ -379,7 +525,10 @@ https://woofer-demo.stoatworks-labs.com/ (2026-11-18), from `demo/`, deployed by
   (every `src/*.cpp` but `Miniaudio.cpp`/`MiniaudioImpl.cpp`, with `NoCapture.cpp`: its own
   `EARSHOT_CAPTURE=OFF` build, so the module has no device backend at all) and the FFGL SDK's
   plugin classes, FFGLLog, FFGLShader and FFGLUtilities, compiled unmodified by emscripten
-  (`demo/tools/build-wasm.sh`). The integrator, the profile table, the fallback and earshot's
+  (`demo/tools/build-wasm.sh`). From 0.1.2 `build-wasm.sh` and `check_shaders.py` also skip
+  `ArenaPresets.cpp` (Resolume's preset folder means nothing in a page), and the constructor's
+  `installBundled` call is inside `#if !defined( __EMSCRIPTEN__ )`. The governor is off in the
+  page (WebGL2 has no `GL_TIME_ELAPSED`). The integrator, the profile table, the fallback and earshot's
   resampler and tap are that C++. Left out: `PluginEntry.cpp`. The script fails if a
   `source/*.cpp` or an earshot `src/*.cpp` it doesn't list appears.
 - **What is the page's**: `demo/wasm/glue.cpp` plays the host (constructs the plugin, reads
@@ -433,7 +582,7 @@ https://woofer-demo.stoatworks-labs.com/ (2026-11-18), from `demo/`, deployed by
   from Shaders.cpp and InitGL's `Compile( vertex, fragment )`); all 21 uniforms set by the
   setter their type takes and nothing undeclared set; wftest's track in the glue; no served
   file naming a device API; the hashes of every input the .wasm was built from
-  (`demo/wasm/inputs.sha256`, 55 files) and the SDK pin. Any change under `source/` or
+  (`demo/wasm/inputs.sha256`, 56 files) and the SDK pin. Any change under `source/` or
   `external/earshot/` needs `demo/tools/build-wasm.sh` rerun and its outputs committed (mode
   644).
 - **Compared with wftest, once (2026-11-18), by `demo/tools/crosscheck.py`** (in the repo;
@@ -479,8 +628,8 @@ https://woofer-demo.stoatworks-labs.com/ (2026-11-18), from `demo/`, deployed by
   (the feed path does not depend on it, the fallback does); WebAssembly has no fused
   multiply-add and musl's libm; the clip is the kit's and premultiplied, so the kit's alpha
   clip is left out; the warning, caution and open-paused rule are the page's; the About block
-  is off the panel; nothing is measured, and the plugin has never been in Resolume or opened a
-  device.
+  is off the panel; nothing is measured. The plugin has been loaded in Arena 7.29 on a Mac (presets listed and
+  recalled over REST); the page itself opens no device.
 - **Traps hit**: `ffglex/FFGLShader.cpp` calls `ffglex::Log`, which is in FFGLUtilities.cpp
   (an undefined symbol at link until it was added); the kit's canvas has no
   `preserveDrawingBuffer`, so a paused page reads back zeros unless the attribute is forced

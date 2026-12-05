@@ -18,20 +18,22 @@ and the whole front is lit as a glossy relief. At rest the picture is your clip.
 *One frame from the offline harness, not captured from Resolume: the defaults over the harness's
 card, 5.5 seconds into its track of kicks, hats and a bass note.*
 
-> **Before you rely on this:** it's at **v0.1.1**, the second release, and early days. Everything
+> **Before you rely on this:** it's at **v0.1.2**, the third release, and early days. Everything
 > below was compiled, rendered and measured offline on an Apple Silicon Mac (macOS 26), by a
 > harness that drives the plugin's own class in a headless GL context, at two rasters (1280×720
 > and 320×180) and partly on Apple's software renderer, feeding it audio through the same path a
 > device would use. The cone's stroke matches the sealed box's textbook transfer function to
 > 3.2 × 10⁻⁴ over 24 sines from 10 Hz to 2 kHz on all five drivers; the coil never passes its
 > mechanical limit; and the same audio at 24, 30, 60 and 144 fps gives the same stroke, bit for
-> bit. Twenty-two models that are wrong on purpose and seventeen one-character changes to the
+> bit. Twenty-two models that are wrong on purpose and twenty-one one-character changes to the
 > shipped code are all caught, and every control that has pixels changes the picture.
-> In Resolume it has run only on one layer over a still: in Arena 7.29.0 on a Mac, and in Arena
-> 7.27.1 on Windows on software rendering. There it registers, shows its controls with the
+> In Resolume, v0.1.1 has run only on one layer over a still: in Arena 7.29.0 on a Mac, and in
+> Arena 7.27.1 on Windows on software rendering. There it registers, shows its controls with the
 > declared defaults and renders, and every control that acts on a still cone changes the
-> picture. **In Arena on the Mac, Resolume's own spectrum moves the cone with music playing, but
-> only a little at the default Drive** (see
+> picture. v0.1.2 has been loaded in Arena 7.29 on the Mac only through Arena's REST API: its six
+> presets were listed, recalled exactly and each drawn there as a still on a test picture, never
+> watched moving. v0.1.2 on Windows: WINDOWS_PENDING. **In Arena on the Mac, Resolume's own
+> spectrum moves the cone with music playing, but only a little at the default Drive** (see
 > [Where the audio comes from](#where-the-audio-comes-from)), and **no live audio input has ever
 > been opened**. It has **never been in a show**. The cone's shape, its breakup and how hard the stop is are chosen, not measured
 > (see [Known limits](#known-limits)). Try it on a spare layer, with your input, before you put
@@ -59,7 +61,9 @@ Windows  %USERPROFILE%\Documents\Resolume Arena\Extra Effects\
 ```
 
 Avenue uses the same layout under its own folder name. The effect then shows up in the effects
-browser as **SW Woofer**.
+browser as **SW Woofer**. The first time Resolume loads it, woofer also writes its six presets
+into Resolume's preset folder (see [Presets in Resolume's preset menu](#presets-in-resolumes-preset-menu));
+nothing else needs installing.
 
 The macOS download is a universal build (Apple silicon and Intel), as a `.dmg` or a `.zip`. It's
 **Developer ID-signed and notarised**, so the bundle just loads. The Windows download is an x64
@@ -132,6 +136,45 @@ turn it up to move a bigger driver.
 
 ---
 
+## Presets in Resolume's preset menu
+
+From v0.1.2, Resolume's own preset menu, the dropdown at the top of the effect's panel, has six
+presets for SW Woofer. Woofer has no Preset control of its own, so all six are Arena-only.
+
+- **Kick Pump**: the 30 cm sub, coil centred, in a bigger box (Box Qtc 0.5), Drive +20 dB, a
+  12 ms exposure, glossy under a light 30° up. It pumps hard on the kick; on a
+  loud master it still bottoms on many hits.
+- **Bottoming Out**: the 18 in PA sub in a small box (Box Qtc 0.9), half the Xmax, the coil well
+  off centre (+0.25) and Drive at full (+30 dB). The peaks flatten, the coil hits its stop and
+  drifts, and the lamp flashes white.
+- **Midwoofer Breakup**: the 18 cm midwoofer close up (Camera 1.2), its breakup modes an octave
+  up (Breakup ×2), Ripple 600 ×, Drive +12 dB and a short 4 ms exposure.
+- **Paper Cone**: the 10 cm full-range, Breakup ×4 and Ripple at full (1000 ×), no motion blur,
+  matt (Gloss 0.15) under a high light (60°) with more fill (Ambient 0.35).
+- **Raking Light**: the 30 cm sub at the default Drive, lit from 15° above the cone and from the
+  side (Light Turn 90°), almost no fill (Ambient 0.05) and full Gloss, so every ripple and crease
+  of the roll catches the light; a 20 ms exposure.
+- **Long Lens**: the 26 cm woofer in a small box (Box Qtc 1.1), Drive +20 dB, seen from as far
+  as Camera goes (5 diameters), so the perspective barely swells.
+
+**Drive is relative to your music's level.** How often Bottoming Out, or Kick Pump on a loud
+master, hits the stop depends on how loud the music is. Turn Drive down after recalling one if
+the lamp flashes white on every hit.
+
+The presets leave **Audio Input**, **Rescan Inputs**, **Channel**, **FFT Law**, Resolume's
+**Audio** setting, **Size**, **Status Lamp**, **View**, **Mix** and Arena's own Opacity alone, so
+recalling one never changes where the sound comes from, the framing or the view. None of them
+uses the Height view.
+
+There's nothing to install. The first time Arena or Avenue loads woofer, it writes them into
+`Documents/Resolume Arena/Presets/Video Effects/SW Woofer/` (Avenue's own folder in Avenue)
+before Resolume reads that folder, so they're there on the first launch. Woofer only replaces a
+preset it wrote and you haven't changed: edit one and yours stays, delete one and it stays gone.
+Delete the whole folder to get them all back. Set `STOATWORKS_ARENA_PRESETS=off` to stop it
+writing anything. Outside Resolume it writes no presets.
+
+---
+
 ## Flashing
 
 People with photosensitive epilepsy can have a seizure from flashing light, and the line that
@@ -174,6 +217,11 @@ whole driver, so every kick that moves the cone far is a large swing from mid-gr
 loud master that can be more than three a second. Keep it for setting up, keep Drive down, or keep
 it off the audience's screen.
 
+**The presets** were measured the same way offline, each and the defaults for 10 s at 60 fps, on
+the harness's music over a test card and over flat grey, and on its synthetic Resolume spectrum:
+none made a single flash, over the whole picture or in any third of it. None uses the Height
+view.
+
 None of this is a substitute for warning your audience. The [browser
 demo](https://woofer-demo.stoatworks-labs.com/) opens on the Lit view.
 
@@ -190,6 +238,15 @@ demo](https://woofer-demo.stoatworks-labs.com/) opens on the Lit view.
   red) rather than quietly becoming another one, and **Rescan Inputs** lists what is plugged in
   now. **System default** follows the computer's default input. The device is opened off the
   render thread.
+
+  From v0.1.2 **the list is made the first time a woofer draws**, once per Resolume session, and
+  every woofer shares it. Until then the menu shows only **None (host FFT)** and **System
+  default**. A device you plug in later needs **Rescan Inputs**. A composition that saved a
+  device stays on Resolume's spectrum (the lamp amber) until the list is in, then opens the
+  device by name, or shows it as missing. (v0.1.1 listed the inputs every time a woofer was
+  created, about 150 ms the first time. Arena creates a plugin while it is still tearing down
+  the last one, and a constructor that slow is the pattern that crashed Arena when a sibling
+  plugin, eidophone, was tested; woofer itself was never seen to crash Arena.)
 - **None (host FFT)**, the default: Resolume's own spectrum, the **Audio** control's, of the
   composition, a layer or an external input as you set it there. **This is much less than an
   input.** The spectrum gives four band levels a frame, with no phase and no waveform, so woofer
@@ -206,6 +263,11 @@ demo](https://woofer-demo.stoatworks-labs.com/) opens on the Lit view.
   one number; woofer's bass band takes its share of it, 180 Hz of the 375 (up to v0.1.0 it took all of it,
   and the cone moved about 1.4 times as far). If the cone hardly moves on None (host FFT) with
   music playing, turn **Drive** up or pick an input.
+
+From v0.1.2 the fallback drives the cone the same however many times Resolume draws a frame.
+Resolume draws each frame more than once (for the preview, the output and the thumbnails), and
+up to v0.1.1 each extra draw upset the bands' levels, so the cone moved differently from one view
+to the next.
 
 **Resolume's Audio setting.** Resolume adds its own **Audio** control to woofer, as to any effect
 that reads its spectrum, with three choices. **Composition** (the default) hears every clip
@@ -280,7 +342,9 @@ Resolume Arena. An unpatched Dante receiver or an empty loopback looks the same.
 
 The output is **opaque**: its alpha is the clip's mixed toward 1 by Mix. Where the clip is
 transparent the bare driver shows (a dark cone, a grey frame); outside the driver the clip
-carries on across the baffle, unlit.
+carries on across the baffle, unlit. A keyed clip's soft edges print at their true colour from
+v0.1.2: Resolume hands an effect its clip premultiplied by alpha, and up to v0.1.1 woofer printed
+those edges far too dark.
 
 ---
 
@@ -326,6 +390,13 @@ The CPU side doesn't depend on the raster. About half of it is audio analysis th
 none of (onsets, pitch, tempo), done every frame on the render thread; there is no switch for it
 in this version. Nothing was timed inside Resolume, and nothing was timed on Windows.
 
+**On a computer with no graphics card**, or any renderer too slow to keep up, woofer limits
+itself from v0.1.2. It times its own drawing on the GPU and keeps it to about a 60th of a second:
+first it takes fewer motion-blur steps (the exposure gets coarser, down to one step), then it
+draws at up to a quarter of the resolution each way and scales the picture up. On Apple's
+software renderer a 1080p frame went from 1.7 s to about 26 ms, and a 4K one from 7 s to about
+100 ms. On a GPU that keeps up, as on every Mac GPU measured, nothing changes.
+
 ---
 
 ## If it looks wrong
@@ -349,8 +420,21 @@ box's air spring. Coil Offset 0 and a lower Box Qtc keep it centred.
 
 **The picture is grey.** **View** is on **Height**.
 
+**Audio Input only offers None (host FFT) and System default.** The list is made the first time
+a woofer draws; it fills in once the effect is on a playing layer. A device plugged in since needs
+**Rescan Inputs**.
+
+**The picture is soft, or the motion blur is steppy.** The renderer can't keep up (no graphics
+card, or software rendering), so woofer has cut its blur steps and its resolution to stay
+responsive. A shorter Exposure or a lower composition resolution gives it room.
+
+**A keyed clip's edges are dark.** Fixed in v0.1.2. If you still see it, it's a bug worth
+reporting, with the host and version.
+
 **The effect does nothing at all.** That's what a shader that won't compile looks like. The log
-has the error, the GL renderer, the inputs it listed and the host clock it settled on:
+has the error, the GL renderer, the inputs it listed and the host clock it settled on (from
+v0.1.2 the folder is made the first time woofer draws, or when it writes its presets inside
+Resolume):
 
 ```
 macOS    ~/Library/Logs/woofer/woofer.YYYY-MM-DD.log
@@ -389,7 +473,10 @@ Windows  %LOCALAPPDATA%\woofer\logs\woofer.YYYY-MM-DD.log
 - **The defaults were chosen by eye** over seven of Resolume's demo clips with their own stems
   and a mix mastered loud, as stills, not in a show.
 - **The Height view can flash** with loud music: see [Flashing](#flashing).
-- **No presets** and no OpenFX version.
+- **No Preset control of its own**: the six presets are in Resolume's menu only. No OpenFX
+  version.
+- **The renderer limit has only met Apple's software renderer**, in the harness, never inside
+  Resolume on a slow renderer.
 - **The [browser demo](https://woofer-demo.stoatworks-labs.com/) runs the plugin's own code**,
   compiled to WebAssembly, but with no audio device: it feeds the harness's track, or a file of
   yours decoded in the page, and plays nothing aloud.
