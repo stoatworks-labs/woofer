@@ -291,6 +291,8 @@ int main( int argc, char** argv )
 	if( mode == "list" )
 	{
 		WooferPlugin plugin;
+		//What a host's menu shows once InitGL has run: the device list.
+		plugin.TakeDeviceListForTest();
 		std::printf( "%-3s %-18s %-9s %s\n", "id", "name", "kind", "default" );
 		for( const NamedParameter& parameter : listParameters( plugin ) )
 		{

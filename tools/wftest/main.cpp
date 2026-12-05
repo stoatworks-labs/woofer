@@ -31,6 +31,7 @@
 
 #include "Audio.h"
 #include "Controls.h"
+#include "Diag.h"
 #include "Driver.h"
 #include "Profile.h"
 #include "Shaders.h"
@@ -61,6 +62,8 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <filesystem>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -248,6 +251,9 @@ bool stepsBetweenCues( unsigned int type )
 std::mutex g_deviceMutex;
 std::vector< std::string > g_deviceNames = { "Test Mic", "Test Silent", "Test Slow" };
 std::atomic< int > g_opens { 0 };
+/// Seconds each listing of the scripted devices takes (--construct: what
+/// CoreAudio's first list costs, ~150 ms).
+std::atomic< double > g_enumerateDelay { 0.0 };
 
 class ScriptedBackend final : public earshot::testing::CaptureBackend
 {
@@ -301,6 +307,8 @@ public:
 	}
 	std::vector< earshot::DeviceInfo > enumerate() noexcept override
 	{
+		if( g_enumerateDelay.load() > 0.0 )
+			std::this_thread::sleep_for( std::chrono::duration< double >( g_enumerateDelay.load() ) );
 		std::lock_guard< std::mutex > lock( g_deviceMutex );
 		std::vector< earshot::DeviceInfo > list;
 		for( const std::string& name : g_deviceNames )
@@ -988,6 +996,16 @@ struct Rig
 	/// samples x never saw here. False: such a frame aborts.
 	bool gapsAllowed = false;
 	uint64_t lost    = 0;
+	/// Draws a frame: Resolume draws each instant two or more times (preview,
+	/// output, thumbnails) with SetTime repeating (wftest --repeat).
+	int repeats = 1;
+	/// The plugin's GPU-time governor as shipped (true), or off (false, the
+	/// default): the picture checks measure the model's picture, and their
+	/// rigs must draw the same rows whatever this renderer costs.
+	bool governed = false;
+	/// Called just before every ProcessOpenGL, with the host's framebuffer
+	/// bound (wftest --glstate dirties the state here).
+	std::function< void() > beforeProcess;
 
 	ProcessOpenGLStruct process    = {};
 	FFGLTextureStruct inputStruct  = {};
@@ -1044,6 +1062,8 @@ struct Rig
 		}
 		if( presetClock )
 			plugin.SetClockScaleForTest( 1.0 );
+		if( !governed )
+			plugin.SetFrameBudgetForTest( 0.0 );
 		return attach( w, h, picture );
 	}
 
@@ -1075,14 +1095,19 @@ struct Rig
 			feeder.Frame( plugin, frame, fps );
 			plugin.SetTime( timeOffset + timeScale * static_cast< double >( frame ) / fps );
 			++frame;
-			glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
-			glViewport( 0, 0, width, height );
-			glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
-			glClear( GL_COLOR_BUFFER_BIT );
-			if( plugin.ProcessOpenGL( &process ) != FF_SUCCESS )
+			for( int r = 0; r < std::max( 1, repeats ); ++r )
 			{
-				std::fprintf( stderr, "ProcessOpenGL failed\n" );
-				return false;
+				glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
+				glViewport( 0, 0, width, height );
+				glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+				glClear( GL_COLOR_BUFFER_BIT );
+				if( beforeProcess )
+					beforeProcess();
+				if( plugin.ProcessOpenGL( &process ) != FF_SUCCESS )
+				{
+					std::fprintf( stderr, "ProcessOpenGL failed\n" );
+					return false;
+				}
 			}
 			if( frame > 1 )
 				samples += plugin.SamplesLastFrame();

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(Woofer
-    VERSION 0.1.1
+    VERSION 0.1.2
     LANGUAGES C CXX
 )
 
@@ -81,12 +81,21 @@ add_library(woofer_core OBJECT
     source/Shaders.cpp
     source/Woofer.h
     source/Woofer.cpp
+    source/ArenaPresets.h
+    source/ArenaPresets.cpp
 )
 
 target_include_directories(woofer_core PUBLIC source)
 target_link_libraries(woofer_core PUBLIC ffgl::sdk earshot::earshot)
 target_compile_definitions(woofer_core PUBLIC WOOFER_VERSION="${PROJECT_VERSION}")
 set_target_properties(woofer_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Arena-native presets (presets/arena/**.xml, built by arena_presets.py),
+# written into Resolume's preset folder on first load under a ledger keyed by
+# WF01. See source/ArenaPresets.h.
+# Anywhere but Resolume it writes nothing.
+include(cmake/ArenaPresets.cmake)
+arena_presets_embed(woofer_core "${CMAKE_CURRENT_SOURCE_DIR}/presets/arena" WF01)
 if(NOT MSVC)
     target_compile_options(woofer_core PRIVATE -Wall -Wextra -Wno-unused-parameter)
 endif()

@@ -1,0 +1,127 @@
+{
+  "SW Woofer": {
+    "kind": "effect",
+    "uid": "WF01",
+    "keep": [
+      "Audio Input",
+      "Channel",
+      "FFT Law",
+      "Audio",
+      "Size",
+      "Status Lamp",
+      "View",
+      "Mix",
+      "Opacity"
+    ],
+    "presets": [
+      {
+        "name": "Kick Pump",
+        "params": {
+          "Driver": "30 cm Subwoofer",
+          "Box Qtc": 0.1667,
+          "Xmax": 0.6667,
+          "Coil Offset": 0.5,
+          "Breakup": 0.5,
+          "Drive": 0.8,
+          "Camera": 0.2519,
+          "Exposure": 0.3,
+          "Ripple": 0.3873,
+          "Light Angle": 0.25,
+          "Light Turn": 0.375,
+          "Ambient": 0.15,
+          "Gloss": 0.9
+        }
+      },
+      {
+        "name": "Bottoming Out",
+        "params": {
+          "Driver": "18 in PA Sub",
+          "Box Qtc": 0.5,
+          "Xmax": 0.3333,
+          "Coil Offset": 0.9167,
+          "Breakup": 0.5,
+          "Drive": 1.0,
+          "Camera": 0.2519,
+          "Exposure": 0.4,
+          "Ripple": 0.3873,
+          "Light Angle": 0.375,
+          "Light Turn": 0.375,
+          "Ambient": 0.2,
+          "Gloss": 0.85
+        }
+      },
+      {
+        "name": "Midwoofer Breakup",
+        "params": {
+          "Driver": "18 cm Midwoofer",
+          "Box Qtc": 0.3392,
+          "Xmax": 0.6667,
+          "Coil Offset": 0.5,
+          "Breakup": 0.75,
+          "Drive": 0.64,
+          "Camera": 0.1133,
+          "Exposure": 0.1,
+          "Ripple": 0.7746,
+          "Light Angle": 0.5,
+          "Light Turn": 0.375,
+          "Ambient": 0.2,
+          "Gloss": 0.7
+        }
+      },
+      {
+        "name": "Paper Cone",
+        "params": {
+          "Driver": "10 cm Full-range",
+          "Box Qtc": 0.3392,
+          "Xmax": 0.6667,
+          "Coil Offset": 0.5,
+          "Breakup": 1.0,
+          "Drive": 0.76,
+          "Camera": 0.2519,
+          "Exposure": 0.0,
+          "Ripple": 1.0,
+          "Light Angle": 0.625,
+          "Light Turn": 0.375,
+          "Ambient": 0.35,
+          "Gloss": 0.15
+        }
+      },
+      {
+        "name": "Raking Light",
+        "params": {
+          "Driver": "30 cm Subwoofer",
+          "Box Qtc": 0.3392,
+          "Xmax": 0.6667,
+          "Coil Offset": 0.6667,
+          "Breakup": 0.5,
+          "Drive": 0.76,
+          "Camera": 0.2519,
+          "Exposure": 0.5,
+          "Ripple": 0.3873,
+          "Light Angle": 0.0625,
+          "Light Turn": 0.25,
+          "Ambient": 0.05,
+          "Gloss": 1.0
+        }
+      },
+      {
+        "name": "Long Lens",
+        "params": {
+          "Driver": "26 cm Woofer",
+          "Box Qtc": 0.6667,
+          "Xmax": 0.6667,
+          "Coil Offset": 0.5,
+          "Breakup": 0.5,
+          "Drive": 0.8,
+          "Camera": 1.0,
+          "Exposure": 0.2,
+          "Ripple": 0.5477,
+          "Light Angle": 0.375,
+          "Light Turn": 0.375,
+          "Ambient": 0.2,
+          "Gloss": 0.85
+        }
+      }
+    ]
+  }
+}

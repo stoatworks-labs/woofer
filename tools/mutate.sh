@@ -33,7 +33,8 @@ trap 'rm -rf "$WORK"' EXIT
 MUTANTS=(
 	"source/Shaders.cpp|vec2 from   = centre + a.x * dir;|vec2 from   = centre - a.x * dir;|--rest|GLSL: the clip fetched mirrored through the centre, + -> -"
 	"source/Shaders.cpp|float x = bins - 0.5;|float x = bins - 1.5;|--rest|GLSL: the table read a bin off, 0.5 -> 1.5"
-	"source/Shaders.cpp|toLinear( clip.rgb ), clip.a * a.w );|toLinear( clip.rgb ), clip.a * a.z );|--rest|GLSL: the paint read from the normal's z, w -> z"
+	"source/Shaders.cpp|toLinear( straight( clip ) ), clip.a * a.w );|toLinear( straight( clip ) ), clip.a * a.z );|--rest|GLSL: the paint read from the normal's z, w -> z"
+	"source/Shaders.cpp|return c.a > 0.0 ? c.rgb / c.a : vec3( 0.0 );|return c.a > 0.0 ? c.rgb * c.a : vec3( 0.0 );|--premul|GLSL: the premultiplied clip read as straight twice over, / -> *"
 	"source/Shaders.cpp|float lit = 1.0 / ( Ambient|float lit = 2.0 / ( Ambient|--rest|GLSL: the diffuse normalisation doubled, 1 -> 2"
 	"source/Shaders.cpp|vec3( 0.5 + lift * HeightScale )|vec3( 0.6 + lift * HeightScale )|--pumping|GLSL: the Height view's rest at 0.6, 5 -> 6"
 	"source/Shaders.cpp|fragColor = blend( src, vec4( shown, 1.0 ), MixAmount );|fragColor = blend( src, vec4( shown, 0.0 ), MixAmount );|--alpha|GLSL: the driver transparent, 1 -> 0"
@@ -47,7 +48,10 @@ MUTANTS=(
 	"source/Audio.cpp|const double step  = 2.0 * kPi * hz / DriverModel::kTapRate;|const double step  = 3.0 * kPi * hz / DriverModel::kTapRate;|--fallback|C++: the fallback's sines 1.5x too high, 2 -> 3"
 	"source/Woofer.cpp|clockScale  = hostDelta < 1.0 ? 1.0 : 0.001;|clockScale  = hostDelta > 1.0 ? 1.0 : 0.001;|--fallback|C++: the clock-unit fallback upside down, < -> >"
 	"source/Woofer.cpp|set( 1.0f, 0.62f, 0.05f );|set( 1.0f, 0.52f, 0.05f );|--fallback|C++: the amber lamp off-colour, 6 -> 5"
-	"source/Audio.cpp|name = known != seen.end() ? known->second|name = known == seen.end() ? known->second|--devices|C++: a remembered key resolved backwards, ! -> ="
+	"source/Audio.cpp|		if( known != seen.end() )|		if( known == seen.end() )|--devices|C++: a remembered key resolved backwards, ! -> ="
+	"source/Audio.cpp|		requested        = known != seen.end() ? known->second|		requested        = known == seen.end() ? known->second|--construct|C++: a key saved before the list resolved backwards, ! -> ="
+	"source/Woofer.cpp|const double allowed = std::floor( budget / ( cost * pixels ) );|const double allowed = std::floor( budget * ( cost * pixels ) );|--governor|C++: the governor's allowance inverted, / -> *"
+	"source/GLState.h|static constexpr int kUnits = 2;|static constexpr int kUnits = 1;|--glstate|C++: the table's unit (1) not saved or put back, 2 -> 1"
 )
 
 limit() {

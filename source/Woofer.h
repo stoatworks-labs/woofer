@@ -126,8 +126,38 @@ public:
 	{
 		return static_cast< int >( volts.size() );
 	}
+	/// What InitGL does to the device menu, without GL: the process's list
+	/// (made now if there is none yet) into this instance's menu.
+	void TakeDeviceListForTest()
+	{
+		refreshDeviceMenu( false );
+	}
+	/// The governor's GPU budget, seconds a frame (0: off), and a cost per
+	/// pixel per exposure row to use instead of the measured one (< 0: measure).
+	void SetFrameBudgetForTest( double seconds )
+	{
+		frameBudget = seconds;
+	}
+	void SetRowCostForTest( double seconds )
+	{
+		rowCostOverride = seconds;
+	}
+	/// The governor's estimate of one pixel-row's GPU time, s (0 until measured).
+	double RowCost() const;
+	/// The coarse buffer's divisor at the last frame (1: drawn at full size).
+	int ScaleLastFrame() const
+	{
+		return scale;
+	}
+	/// The exposure rows and the divisor the governor allows for a
+	/// `width` x `height` frame that wants `want` rows.
+	void Plan( int width, int height, int want, int& outRows, int& outScale ) const;
 
 private:
+	void refreshDeviceMenu( bool fresh );
+	void pushDeviceMenu();
+	void collectTimings();
+	bool ensureCoarse( int width, int height );
 	void UpdateClock();
 	void ApplySettings();
 	void Advance( double dt );
@@ -175,6 +205,37 @@ private:
 	bool resetOnResize = false;
 	int lastWidth = 0, lastHeight = 0;
 	int rows = 1;
+	int scale = 1;
+
+	/// The governor. Every pixel inside the cone runs the lit shading once per
+	/// exposure row (16 at the default 8 ms Exposure): on a GPU 2.7 ms a frame
+	/// at 4K, on Apple's software renderer 1.7 s a frame at 1080p and ~7 s at
+	/// 4K, which stalls the host. GL_TIME_ELAPSED around the draw, read back
+	/// only once the result is available (never waited for), gives the cost
+	/// of a pixel-row; a frame draws at most the budget's worth (1/60 s of GPU
+	/// time) -- fewer exposure rows first, never fewer than one, then a coarse
+	/// buffer (a divisor of up to kMaxScale each way) blitted up to the host's.
+	/// Until a reading exists at most kUnmeasuredWork pixel-rows. The estimate
+	/// is the median of the last three readings, so one slow frame on a real
+	/// GPU cannot throttle it; a GPU that keeps up is never limited.
+	static constexpr int kTimerQueries = 4;
+	static constexpr int kCostWindow   = 3;
+	static constexpr int kMaxScale     = 4;
+	static constexpr double kUnmeasuredWork = 2.0 * 1920.0 * 1080.0;
+	GLuint timerQueries[ kTimerQueries ] = {};
+	double timerWork[ kTimerQueries ]    = {};///< > 0: in flight, for that many pixel-rows
+	int nextTimer       = 0;
+	bool timersUsable   = false;
+	int hostTimedFrames = 0;///< frames in a row the host's own GL_TIME_ELAPSED kept ours out
+	double costReadings[ kCostWindow ] = {};
+	int costCount = 0, costNext = 0;
+	double rowCost         = 0.0;///< median of the readings, s per pixel-row
+	double frameBudget     = 1.0 / 60.0;
+	double rowCostOverride = -1.0;
+	GLuint coarseFBO = 0, coarseTexture = 0;
+	int coarseWidth = 0, coarseHeight = 0;
+	bool coarseBroken = false;///< incomplete once: full size until the next InitGL
+
 	double lampPixelX = 0.0, lampPixelY = 0.0;
 	double integrateMicros = 0.0, tableMicros = 0.0, audioMicros = 0.0;
 };

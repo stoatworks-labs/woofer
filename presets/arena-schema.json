@@ -1,0 +1,149 @@
+{
+  "SW Woofer": {
+    "uid": "WF01",
+    "kind": "effect",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Opacity",
+        "type": "kept"
+      },
+      {
+        "name": "Driver",
+        "type": "choice",
+        "options": [
+          "10 cm Full-range",
+          "18 cm Midwoofer",
+          "26 cm Woofer",
+          "30 cm Subwoofer",
+          "18 in PA Sub"
+        ],
+        "default": "30 cm Subwoofer",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0
+        ],
+        "default_value": 3.0
+      },
+      {
+        "name": "Box Qtc",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.33916667103767395
+      },
+      {
+        "name": "Xmax",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6666666865348816
+      },
+      {
+        "name": "Coil Offset",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6666666865348816
+      },
+      {
+        "name": "Breakup",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Audio Input",
+        "type": "kept"
+      },
+      {
+        "name": "Channel",
+        "type": "kept"
+      },
+      {
+        "name": "Drive",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.7599999904632568
+      },
+      {
+        "name": "FFT Law",
+        "type": "kept"
+      },
+      {
+        "name": "Audio",
+        "type": "kept"
+      },
+      {
+        "name": "Size",
+        "type": "kept"
+      },
+      {
+        "name": "Camera",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.2519296407699585
+      },
+      {
+        "name": "Exposure",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.20000000298023224
+      },
+      {
+        "name": "Ripple",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.3872983455657959
+      },
+      {
+        "name": "Light Angle",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.375
+      },
+      {
+        "name": "Light Turn",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.375
+      },
+      {
+        "name": "Ambient",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.20000000298023224
+      },
+      {
+        "name": "Gloss",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.8500000238418579
+      },
+      {
+        "name": "Status Lamp",
+        "type": "kept"
+      },
+      {
+        "name": "View",
+        "type": "kept"
+      },
+      {
+        "name": "Mix",
+        "type": "kept"
+      }
+    ]
+  }
+}

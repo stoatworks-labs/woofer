@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Midwoofer Breakup" uniqueId="WF01" className="SW Woofer">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <RenderPass name="SW Woofer" type="DryWetEffect" uniqueTypeId="WF01" uniqueId="6511675302190" baseType="DryWetEffect">
+    <Params name="Params">
+    </Params>
+    <RenderPass name="SW Woofer" type="FFGLEffect" uniqueTypeId="WF01" uniqueId="5650629969000" baseType="Effect" dwType="Effect">
+      <Params name="Params">
+        <ParamChoice name="Driver" T="FLOAT" default="3" value="1" storeChoices="0"/>
+        <ParamRange name="Box Qtc" T="DOUBLE" default="0.33916667103767395" value="0.3392">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Xmax" T="DOUBLE" default="0.6666666865348816" value="0.6667">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Coil Offset" T="DOUBLE" default="0.6666666865348816" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Breakup" T="DOUBLE" default="0.5" value="0.75">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Drive" T="DOUBLE" default="0.7599999904632568" value="0.64">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Camera" T="DOUBLE" default="0.2519296407699585" value="0.1133">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Exposure" T="DOUBLE" default="0.20000000298023224" value="0.1">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Ripple" T="DOUBLE" default="0.3872983455657959" value="0.7746">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Light Angle" T="DOUBLE" default="0.375" value="0.5">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Light Turn" T="DOUBLE" default="0.375" value="0.375">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Ambient" T="DOUBLE" default="0.20000000298023224" value="0.2">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Gloss" T="DOUBLE" default="0.8500000238418579" value="0.7">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="WF01"/>
+    </RenderPass>
+  </RenderPass>
+</Preset>

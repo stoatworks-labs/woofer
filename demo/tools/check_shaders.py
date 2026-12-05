@@ -125,7 +125,7 @@ HEADER = """// GENERATED from source/Shaders.cpp by demo/tools/check_shaders.py 
 
 MANIFEST = os.path.join("demo", "wasm", "inputs.sha256")
 OUTPUTS = ("demo/woofer-core.js", "demo/woofer-core.wasm")
-REGISTRATION = ("PluginEntry.cpp",)
+REGISTRATION = ("PluginEntry.cpp", "ArenaPresets.cpp")
 # earshot's device backend, which build-wasm.sh leaves out (EARSHOT_CAPTURE=OFF).
 NOT_COMPILED = ("Miniaudio.cpp", "MiniaudioImpl.cpp")
 

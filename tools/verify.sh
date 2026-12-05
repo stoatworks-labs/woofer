@@ -178,9 +178,11 @@ step "Software renderer (CI's, at 320x180)"
 #---------------------------------------------------------------------------
 # The picture checks on Apple's software renderer, which is what a GPU-less CI
 # runner falls back to: the rest pose, the pinhole, the alpha, the resize, the
-# fallback's lamp and the device menu. The physics checks are CPU and the same
-# on any renderer; they ran above and run again under --offline.
-SOFTWARE="rest magnify alpha resize fallback devices"
+# fallback's lamp and the device menu, the premultiplied clip, the host's GL
+# state and the governor (which limits this renderer). The physics checks are
+# CPU and the same on any renderer; they ran above and run again under
+# --offline.
+SOFTWARE="rest magnify alpha resize fallback devices premul glstate governor"
 for check in $SOFTWARE; do
 	if out=$( WFTEST_RENDERER=software "$WFTEST" --$check --size 320x180 2>&1 ); then
 		printf '   ok   wftest --%s (software): %s measurements\n' "$check" "$( printf '%s\n' "$out" | grep -c '^  ok' )"
@@ -189,6 +191,19 @@ for check in $SOFTWARE; do
 		fail "wftest --$check on the software renderer -- run: WFTEST_RENDERER=software $WFTEST --$check --size 320x180"
 	fi
 done
+
+#---------------------------------------------------------------------------
+step "Worst frame on the software renderer (1920x1080)"
+#---------------------------------------------------------------------------
+# The plugin as shipped, the defaults (16 exposure rows): before the governor
+# a frame took 1.7 s here at 1080p and 7 s at 4K, which stalls a host. Wall
+# clock on a shared machine: the limit (250 ms) is ~10x the unloaded figure.
+if out=$( WFTEST_RENDERER=software "$WFTEST" --worstframe --size 1920x1080 2>&1 ); then
+	printf '%s\n' "$out" | grep -E '^  ok' | sed 's/^  ok  /  ok/'
+else
+	printf '%s\n' "$out" | { grep -E 'FAIL|^wftest:' || printf '%s\n' "$out" | tail -5; } | sed 's/^/      /'
+	fail "wftest --worstframe on the software renderer at 1920x1080"
+fi
 
 #---------------------------------------------------------------------------
 step "Offline (what CI would run)"
@@ -282,6 +297,22 @@ step "Dead controls"
 #---------------------------------------------------------------------------
 # The only thing that catches a uniform whose name does not match the C++.
 python3 tools/sweep.py --build "$BUILD" || fail "a dead control"
+
+#---------------------------------------------------------------------------
+# Arena presets: the XML compiled into the plugin (presets/arena/**.xml) must be
+# what presets/arena.json says, built by the fleet kit in
+# stoatworks-backend/resolume-presets. The kit lives outside this repo, so a
+# machine without the backend checkout skips the check.
+#---------------------------------------------------------------------------
+step "Arena presets"
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [[ ! -f "$KIT" ]]; then
+	printf '   skipped: no kit at %s -- presets/arena/**.xml is UNCHECKED\n' "$KIT"
+elif python3 "$KIT" build . --check >/dev/null 2>&1; then
+	printf '   ok   presets/arena/**.xml agrees with presets/arena.json\n'
+else
+	fail "presets/arena/**.xml is stale: run $KIT build ."
+fi
 
 #---------------------------------------------------------------------------
 step "Cost"

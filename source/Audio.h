@@ -4,6 +4,7 @@
 
 #include <earshot/earshot.h>
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -51,6 +52,17 @@ class CaptureBackend;
     deviceKey( name ), then "(none)" spares (value 0), kInputSlots in all.
     `Select` is called only when the value changes, so the initial state
     never calls selectDevice( "" ) -- which would end a feed().
+
+    **The list** is the process's, made by the first InitGL on the calling
+    thread, never by a constructor: CoreAudio's first list takes ~150 ms, and
+    Arena 7.29 overtakes a slow constructor in instantiateGL (eidophone's
+    crash, 2026-12-05); and no thread may list either, since Arena's scan
+    dlcloses the bundle at once. An instance made before the list (the scan's
+    prototype, the first) shows "None (host FFT)" and "System default", and
+    takes the list in at its next frame or parameter (Poll). A device value
+    set before the list is held on the host FFT, then opened by name or
+    reported Missing once the list is in. Rescan lists on the spot. earshot's
+    Engine is made at its first use, not in the constructor.
 */
 namespace woofer
 {
@@ -69,18 +81,34 @@ class AudioInput
 public:
 	/// For the harness: every AudioInput constructed afterwards uses this
 	/// backend (a scripted device) instead of miniaudio, and lists ITS
-	/// devices. Set before any plugin exists; never set by the plugin.
+	/// devices. Set before any plugin exists; never set by the plugin. The
+	/// process's list is forgotten, so the next InitGL lists again.
 	static void SetBackendFactoryForTest( BackendFactory factory );
 
+	/// Lists nothing, opens nothing, allocates little: the menu is the
+	/// process's list if one exists yet, else the host FFT and System default.
 	AudioInput();
 	~AudioInput();
 
-	/// Enumerate again (constructor and Rescan). Never per frame.
-	void Refresh();
+	/// Into this menu: the process's list, made now if there is none yet
+	/// (InitGL), or a fresh list made now (`fresh`: Rescan). Blocks on the OS:
+	/// never from a constructor, never per frame.
+	void Refresh( bool fresh );
+	/// A newer process list than this menu holds (the first InitGL's, another
+	/// instance's Rescan): taken in, true. An atomic read otherwise.
+	bool Poll();
+	/// This menu holds a real list (not the pre-list placeholder).
+	bool Listed() const
+	{
+		return menuListed;
+	}
 	const std::vector< DeviceSlot >& Slots() const
 	{
 		return slots;
 	}
+	/// Harness: how many times this process asked the OS (or the scripted
+	/// backend) for its devices.
+	static int ListingsForTest();
 
 	/// The Audio Input value the host stored; acts only when it changes.
 	void Select( float value );
@@ -109,20 +137,37 @@ public:
 	void Feed( const float* interleaved, int frames, int rate, int channels );
 	earshot::Engine& Engine()
 	{
-		return *engine;
+		return eng();
 	}
 	/// The rate earshot reads the host's bins at (as applied).
 	double HostRateForTest() const
 	{
-		return engine->config().hostBins.sampleRate;
+		return eng().config().hostBins.sampleRate;
+	}
+	/// earshot's Engine exists yet (made at first use, never by the constructor).
+	bool EngineMadeForTest() const
+	{
+		return engine != nullptr;
+	}
+	/// The name the last select asked earshot for ("" the host FFT).
+	const std::string& RequestedForTest() const
+	{
+		return requested;
 	}
 	bool fallbackFromTap = false;///< negative: the fallback reads the (empty) tap
 	bool menuByIndex     = false;///< negative: element values are positions
 	bool ignoreHostRate  = false;///< negative: the host's rate never reaches earshot
 
 private:
-	std::unique_ptr< earshot::Engine > engine;
+	earshot::Engine& eng() const;
+	void fill( bool log );
+
+	mutable std::unique_ptr< earshot::Engine > engine;
 	std::vector< DeviceSlot > slots;
+	uint32_t menuGeneration = 0;///< the process list this menu was filled from
+	bool menuListed = false;
+	bool pendingKey = false;///< a device key set before the list: held on the host FFT
+	std::string requested;
 	std::map< float, std::string > seen;///< every device key met, and its name
 	float applied   = 0.0f;
 	bool feeding    = false;

@@ -1,5 +1,7 @@
 #include "Woofer.h"
 
+#include "ArenaPresets.h"
+
 #include "Diag.h"
 #include "GLState.h"
 #include "Shaders.h"
@@ -60,8 +62,19 @@ bool same( const ProfileSettings& a, const ProfileSettings& b )
 static_assert( PT_COUNT - PT_ABOUT_TEXT == stoatworks::about::kParamCount, "the About run no longer matches StoatworksAbout.h" );
 
 //---------------------------------------------------------------------------
-WooferPlugin::WooferPlugin() :
-	table( static_cast< size_t >( Profile::kBins ) * Profile::kFloatsPerBin * Profile::kRows )
+namespace
+{
+// The preset installer logs once, from the first constructor in Resolume, which
+// can come before InitGL has opened the log: open it here (idempotent, and
+// mkdir(2) rather than a shell) rather than lose the line.
+[[maybe_unused]] void presetLog( const std::string& message )
+{
+	woofer::diag::init();
+	woofer::diag::info( message );
+}
+} // namespace
+
+WooferPlugin::WooferPlugin()
 {
 	SetMinInputs( 1 );
 	SetMaxInputs( 1 );
@@ -85,7 +98,8 @@ WooferPlugin::WooferPlugin() :
 		case Kind::Devices:
 		{
 			//The device menu (spasis's shape, earshot's keys). The range covers
-			//the keys (23 bits) for any host that clamps an option to it.
+			//the keys (23 bits) for any host that clamps an option to it. The
+			//process's list if there is one yet; the first InitGL makes it.
 			SetOptionParamInfo( id, info.name, kInputSlots, 0.0f );
 			const auto& slots = audio.Slots();
 			for( int i = 0; i < kInputSlots; ++i )
@@ -115,6 +129,35 @@ WooferPlugin::WooferPlugin() :
 	}
 	for( FFUInt32 i = PT_ABOUT_TEXT; i < PT_COUNT; ++i )
 		SetParamGroup( i, "About" );
+
+	// Nothing here may block, list devices, allocate much or touch the disk:
+	// Arena 7.29 deinitialises a plugin on another thread while it
+	// instantiates the next, and the SDK's instantiateGL reads its prototype
+	// again after this returns, so a slow constructor is overtaken and crashes
+	// Arena (eidophone, 2026-12-05). Nor start a thread (Audio.cpp,
+	// g_devices). The device list, the log folder and the profile table are
+	// all InitGL's, which runs after that last read.
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+#if !defined( __EMSCRIPTEN__ )
+	stoatworks::arena_presets::installBundled( &presetLog );
+#endif
+}
+
+void WooferPlugin::refreshDeviceMenu( bool fresh )
+{
+	audio.Refresh( fresh );
+	pushDeviceMenu();
+}
+
+void WooferPlugin::pushDeviceMenu()
+{
+	const auto& slots = audio.Slots();
+	for( int i = 0; i < kInputSlots; ++i )
+		SetParamElementInfo( PT_INPUT, static_cast< unsigned int >( i ), slots[ static_cast< size_t >( i ) ].label.c_str(),
+		                     slots[ static_cast< size_t >( i ) ].value );
+	RaiseParamEvent( PT_INPUT, FF_EVENT_FLAG_ELEMENTS );
 }
 
 //---------------------------------------------------------------------------
@@ -131,9 +174,21 @@ GLint WooferPlugin::where( const char* name )
 
 FFResult WooferPlugin::InitGL( const FFGLViewportStruct* vp )
 {
+	//The host's bindings, put back however this returns: compiling through
+	//ffglex and allocating the table leave their own bound, or 0.
+	ScopedGLState restore;
 	diag::init();
 	diag::info( std::string( "GL vendor=" ) + glStringOrUnknown( GL_VENDOR ) + " renderer=" + glStringOrUnknown( GL_RENDERER )
 	            + " version=" + glStringOrUnknown( GL_VERSION ) );
+
+	//The capture devices: the process's list, made here by its first InitGL
+	//(CoreAudio, ~150 ms, once; on this thread, as no thread may outlive an
+	//unload), into this instance's menu.
+	refreshDeviceMenu( false );
+	//The profile table's CPU side (512 KB): here, not in the constructor.
+	if( table.empty() )
+		table.assign( static_cast< size_t >( Profile::kBins ) * Profile::kFloatsPerBin * Profile::kRows, 0.0f );
+
 	const std::string vertex   = shaders::AssembleVertex();
 	const std::string fragment = shaders::AssembleFragment();
 	if( !shader.Compile( vertex.c_str(), fragment.c_str() ) )
@@ -144,10 +199,6 @@ FFResult WooferPlugin::InitGL( const FFGLViewportStruct* vp )
 		return FF_FAIL;
 	}
 
-	//Allocate before binding anything (the fleet's rule), and put back what
-	//was bound: Scoped* bindings clear to 0 rather than restore.
-	SavedGLState saved;
-	saved.Capture();
 	glGenVertexArrays( 1, &vao );
 	glGenTextures( 1, &tableTexture );
 	glBindTexture( GL_TEXTURE_2D, tableTexture );
@@ -156,8 +207,22 @@ FFResult WooferPlugin::InitGL( const FFGLViewportStruct* vp )
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
-	glBindTexture( GL_TEXTURE_2D, 0 );
-	saved.Restore();
+
+	//The governor's timer queries: core since GL 3.3, so every desktop context
+	//this compiles on has them; an OpenGL ES one (the browser demo's WebGL2)
+	//has no GL_TIME_ELAPSED and is not even asked, and the governor stays off.
+	{
+		const std::string version = glStringOrUnknown( GL_VERSION );
+		GLint bits                = 0;
+		if( version.rfind( "OpenGL ES", 0 ) != 0 )
+			glGetQueryiv( GL_TIME_ELAPSED, GL_QUERY_COUNTER_BITS, &bits );
+		timersUsable = bits > 0;
+		if( timersUsable )
+			glGenQueries( kTimerQueries, timerQueries );
+		std::fill( std::begin( timerWork ), std::end( timerWork ), 0.0 );
+		nextTimer       = 0;
+		hostTimedFrames = 0;
+	}
 
 	diag::info( "initialised" );
 	return CFFGLPlugin::InitGL( vp );
@@ -165,6 +230,7 @@ FFResult WooferPlugin::InitGL( const FFGLViewportStruct* vp )
 
 FFResult WooferPlugin::DeInitGL()
 {
+	ScopedGLState restore;
 	uniformCache.clear();
 	shader.FreeGLResources();
 	if( vao != 0 )
@@ -172,7 +238,109 @@ FFResult WooferPlugin::DeInitGL()
 	if( tableTexture != 0 )
 		glDeleteTextures( 1, &tableTexture );
 	vao = tableTexture = 0;
+	if( timerQueries[ 0 ] != 0 )
+		glDeleteQueries( kTimerQueries, timerQueries );
+	std::fill( std::begin( timerQueries ), std::end( timerQueries ), 0u );
+	std::fill( std::begin( timerWork ), std::end( timerWork ), 0.0 );
+	timersUsable = false;
+	if( coarseFBO != 0 )
+		glDeleteFramebuffers( 1, &coarseFBO );
+	if( coarseTexture != 0 )
+		glDeleteTextures( 1, &coarseTexture );
+	coarseFBO = coarseTexture = 0;
+	coarseWidth = coarseHeight = 0;
+	coarseBroken = false;
 	return FF_SUCCESS;
+}
+
+//---------------------------------------------------------------------------
+void WooferPlugin::collectTimings()
+{
+	if( !timersUsable )
+		return;
+	for( int i = 0; i < kTimerQueries; ++i )
+	{
+		if( timerWork[ i ] <= 0.0 )
+			continue;
+		//The 32-bit reads, which OpenGL ES 3 has too (the browser demo links
+		//this file): a reading over 4.29 s would not fit, and the cap keeps
+		//every timed frame far under that.
+		GLuint available = 0;
+		glGetQueryObjectuiv( timerQueries[ i ], GL_QUERY_RESULT_AVAILABLE, &available );
+		if( !available )
+			continue;
+		GLuint ns = 0;
+		glGetQueryObjectuiv( timerQueries[ i ], GL_QUERY_RESULT, &ns );
+		costReadings[ costNext ] = 1e-9 * static_cast< double >( ns ) / timerWork[ i ];
+		costNext                 = ( costNext + 1 ) % kCostWindow;
+		costCount                = std::min( costCount + 1, kCostWindow );
+		timerWork[ i ]           = 0.0;
+		double sorted[ kCostWindow ];
+		std::copy( costReadings, costReadings + costCount, sorted );
+		std::sort( sorted, sorted + costCount );
+		rowCost = sorted[ costCount / 2 ];
+	}
+}
+
+double WooferPlugin::RowCost() const
+{
+	return rowCostOverride >= 0.0 ? rowCostOverride : rowCost;
+}
+
+void WooferPlugin::Plan( int width, int height, int want, int& outRows, int& outScale ) const
+{
+	outRows  = std::max( 1, want );
+	outScale = 1;
+	if( frameBudget <= 0.0 )
+		return;
+	const double pixels = static_cast< double >( width ) * height;
+	double cost         = RowCost();
+	double budget       = frameBudget;
+	if( cost <= 0.0 )
+	{
+		//Unmeasured: kUnmeasuredWork pixel-rows -- unless the host's own timer
+		//queries keep ours out, when there will never be a reading.
+		if( rowCostOverride >= 0.0 || !timersUsable || hostTimedFrames >= kTimerQueries )
+			return;
+		cost   = 1.0;
+		budget = kUnmeasuredWork;
+	}
+	const double allowed = std::floor( budget / ( cost * pixels ) );
+	if( allowed >= outRows )
+		return;
+	outRows = std::max( 1, static_cast< int >( allowed ) );
+	if( allowed >= 1.0 )
+		return;
+	//One row is still over: draw fewer pixels.
+	outScale = std::clamp( static_cast< int >( std::ceil( std::sqrt( cost * pixels / budget ) - 1e-9 ) ), 1, kMaxScale );
+}
+
+bool WooferPlugin::ensureCoarse( int width, int height )
+{
+	if( coarseBroken )
+		return false;
+	if( coarseFBO != 0 && coarseWidth == width && coarseHeight == height )
+		return true;
+	//Only when the size changes, and only on a renderer the governor limits.
+	if( coarseTexture == 0 )
+		glGenTextures( 1, &coarseTexture );
+	if( coarseFBO == 0 )
+		glGenFramebuffers( 1, &coarseFBO );
+	glBindTexture( GL_TEXTURE_2D, coarseTexture );
+	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_HALF_FLOAT, nullptr );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+	glBindFramebuffer( GL_FRAMEBUFFER, coarseFBO );
+	glFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, coarseTexture, 0 );
+	const bool complete = glCheckFramebufferStatus( GL_FRAMEBUFFER ) == GL_FRAMEBUFFER_COMPLETE;
+	coarseWidth         = complete ? width : 0;
+	coarseHeight        = complete ? height : 0;
+	coarseBroken        = !complete;
+	if( !complete )
+		diag::warn( "the coarse buffer is incomplete: drawing at full size" );
+	return complete;
 }
 
 //---------------------------------------------------------------------------
@@ -336,11 +504,24 @@ FFResult WooferPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	ScopedGLState restore;
 	const GLint* hostViewport = restore.saved.viewport;
 	glDisable( GL_BLEND );
+	//The unpack state is the host's (ScopedGLState saved it): ours for the
+	//table's upload and the coarse buffer's allocation, from client memory.
+	//A host's unpack buffer left bound made both read from it (wftest
+	//--glstate).
+	glBindBuffer( GL_PIXEL_UNPACK_BUFFER, 0 );
+	glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+	glPixelStorei( GL_UNPACK_ROW_LENGTH, 0 );
+	glPixelStorei( GL_UNPACK_SKIP_ROWS, 0 );
+	glPixelStorei( GL_UNPACK_SKIP_PIXELS, 0 );
 	const int width  = static_cast< int >( input->Width );
 	const int height = static_cast< int >( input->Height );
 	if( width <= 0 || height <= 0 )
 		return FF_FAIL;
 
+	//The process's device list, once it is in (or after another instance's
+	//Rescan): an atomic read on every other frame.
+	if( audio.Poll() )
+		pushDeviceMenu();
 	UpdateClock();
 	if( settledJump )
 	{
@@ -359,22 +540,37 @@ FFResult WooferPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 
 	Advance( dt );
 
-	//The exposure: kRows instants over Exposure, ending at the newest sample.
+	//The exposure: kRows instants over Exposure, ending at the newest sample
+	//-- or as many as the governor allows on a renderer that cannot keep up.
+	//The host's framebuffer must be single-sampled for the coarse buffer's
+	//blit; a multisampled one is drawn at full size whatever it costs.
 	auto t0               = std::chrono::steady_clock::now();
 	const double exposure = ExposureFromParam( params[ PT_EXPOSURE ] );
-	rows                  = exposure > 0.0 ? Profile::kRows : 1;
+	collectTimings();
+	Plan( width, height, exposure > 0.0 ? Profile::kRows : 1, rows, scale );
+	if( scale > 1 )
+	{
+		GLint samples = 0;
+		glBindFramebuffer( GL_FRAMEBUFFER, pgl->HostFBO );
+		glGetIntegerv( GL_SAMPLES, &samples );
+		if( samples > 0 )
+			scale = 1;
+	}
+	const int drawWidth  = scale > 1 ? ( width + scale - 1 ) / scale : width;
+	const int drawHeight = scale > 1 ? ( height + scale - 1 ) / scale : height;
+	if( scale > 1 && !ensureCoarse( drawWidth, drawHeight ) )
+		scale = 1;
 	const size_t rowFloats = static_cast< size_t >( Profile::kBins ) * 4;
 	for( int k = 0; k < rows; ++k )
 	{
 		const double back = exposure * DriverModel::kTapRate * ( k + 0.5 ) / rows;
-		const Sample s    = model.At( rows == 1 ? 0.0 : back );
+		const Sample s    = model.At( exposure > 0.0 ? back : 0.0 );
 		profile.Row( model, s, &table[ rowFloats * static_cast< size_t >( k ) ],
 		             &table[ rowFloats * static_cast< size_t >( Profile::kRows + k ) ] );
 	}
 	tableMicros = microsSince( t0 );
 
 	glBindTexture( GL_TEXTURE_2D, tableTexture );
-	glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
 	glTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, Profile::kBins, rows, GL_RGBA, GL_FLOAT, table.data() );
 	glTexSubImage2D( GL_TEXTURE_2D, 0, 0, Profile::kRows, Profile::kBins, rows, GL_RGBA, GL_FLOAT,
 	                 &table[ rowFloats * Profile::kRows ] );
@@ -388,16 +584,24 @@ FFResult WooferPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	const float gloss      = std::clamp( params[ PT_GLOSS ], 0.0f, 1.0f );
 	const FFGLTexCoords maxUV = GetMaxGLTexCoords( *input );
 
-	glBindFramebuffer( GL_FRAMEBUFFER, pgl->HostFBO );
-	glViewport( hostViewport[ 0 ], hostViewport[ 1 ], hostViewport[ 2 ], hostViewport[ 3 ] );
+	if( scale > 1 )
+	{
+		glBindFramebuffer( GL_FRAMEBUFFER, coarseFBO );
+		glViewport( 0, 0, drawWidth, drawHeight );
+	}
+	else
+	{
+		glBindFramebuffer( GL_FRAMEBUFFER, pgl->HostFBO );
+		glViewport( hostViewport[ 0 ], hostViewport[ 1 ], hostViewport[ 2 ], hostViewport[ 3 ] );
+	}
 	glUseProgram( shader.GetGLID() );
 	bindUnit( 0, input->Handle );
 	bindUnit( 1, tableTexture );
 	glUniform1i( where( "InputTexture" ), 0 );
 	glUniform1i( where( "Table" ), 1 );
 	glUniform2f( where( "MaxUV" ), maxUV.s, maxUV.t );
-	glUniform2i( where( "Size" ), width, height );
-	glUniform2i( where( "ViewOrigin" ), hostViewport[ 0 ], hostViewport[ 1 ] );
+	glUniform2i( where( "Size" ), drawWidth, drawHeight );
+	glUniform2i( where( "ViewOrigin" ), scale > 1 ? 0 : hostViewport[ 0 ], scale > 1 ? 0 : hostViewport[ 1 ] );
 	glUniform1f( where( "RhoMax" ), static_cast< float >( profile.RhoMax() ) );
 	glUniform1i( where( "Bins" ), Profile::kBins );
 	glUniform1i( where( "Rows" ), rows );
@@ -416,10 +620,40 @@ FFResult WooferPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	glUniform1f( where( "MixAmount" ), std::clamp( params[ PT_MIX ], 0.0f, 1.0f ) );
 	glUniform1i( where( "Hooks" ), hooks );
 	glBindVertexArray( vao );
+
+	//Timed only when a query is free and the host has no GL_TIME_ELAPSED of
+	//its own running (they cannot nest: ending ours would end the host's).
+	int timer = -1;
+	if( timersUsable && frameBudget > 0.0 && timerWork[ nextTimer ] <= 0.0 )
+	{
+		GLint hostQuery = 0;
+		glGetQueryiv( GL_TIME_ELAPSED, GL_CURRENT_QUERY, &hostQuery );
+		if( hostQuery == 0 )
+		{
+			timer           = nextTimer;
+			hostTimedFrames = 0;
+			glBeginQuery( GL_TIME_ELAPSED, timerQueries[ timer ] );
+		}
+		else
+			hostTimedFrames = std::min( hostTimedFrames + 1, kTimerQueries );
+	}
 	glDrawArrays( GL_TRIANGLES, 0, 3 );
-	unbindTextureUnits( 2 );
-	glActiveTexture( GL_TEXTURE0 );
-	glUseProgram( 0 );
+	if( timer >= 0 )
+	{
+		glEndQuery( GL_TIME_ELAPSED );
+		timerWork[ timer ] = static_cast< double >( drawWidth ) * drawHeight * rows;
+		nextTimer          = ( nextTimer + 1 ) % kTimerQueries;
+	}
+	if( scale > 1 )
+	{
+		//Up to the host's raster, filtered.
+		glBindFramebuffer( GL_READ_FRAMEBUFFER, coarseFBO );
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, pgl->HostFBO );
+		glBlitFramebuffer( 0, 0, drawWidth, drawHeight, hostViewport[ 0 ], hostViewport[ 1 ], hostViewport[ 0 ] + hostViewport[ 2 ],
+		                   hostViewport[ 1 ] + hostViewport[ 3 ], GL_COLOR_BUFFER_BIT, GL_LINEAR );
+	}
+	//Program, units, framebuffers, vertex array: ScopedGLState puts back the
+	//host's.
 	return FF_SUCCESS;
 }
 
@@ -457,6 +691,11 @@ FFResult WooferPlugin::SetFloatParameter( unsigned int index, float value )
 {
 	if( index >= PT_COUNT )
 		return FF_FAIL;
+	//The device list may have come in since the last frame (a clip that is
+	//not playing renders none): take it before an Audio Input value is
+	//resolved.
+	if( audio.Poll() )
+		pushDeviceMenu();
 	// The About buttons open a browser and store nothing.
 	if( index >= PT_ABOUT_TEXT )
 		return stoatworks::about::handleParam( index - PT_ABOUT_TEXT, value ) ? FF_SUCCESS : FF_FAIL;
@@ -467,12 +706,7 @@ FFResult WooferPlugin::SetFloatParameter( unsigned int index, float value )
 		const bool down = value >= 0.5f;
 		if( down && !rescanHeld )
 		{
-			audio.Refresh();
-			const auto& slots = audio.Slots();
-			for( int i = 0; i < kInputSlots; ++i )
-				SetParamElementInfo( PT_INPUT, static_cast< unsigned int >( i ), slots[ static_cast< size_t >( i ) ].label.c_str(),
-				                     slots[ static_cast< size_t >( i ) ].value );
-			RaiseParamEvent( PT_INPUT, FF_EVENT_FLAG_ELEMENTS );
+			refreshDeviceMenu( true );
 			//A remembered device that was missing may be back: ask again.
 			if( params[ PT_INPUT ] != 0.0f )
 			{

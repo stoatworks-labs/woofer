@@ -81,6 +81,14 @@ vec4 tableAt( int row, float bins )
 	return a + ( b - a ) * f;
 }
 
+//An effect's input is PREMULTIPLIED in Resolume (Arena 7.29): the clip's own
+//colour is rgb / a. Mixed onto the cone by its alpha as straight colour, so a
+//keyed clip's soft edge is not darkened twice (wftest --premul).
+vec3 straight( vec4 c )
+{
+	return c.a > 0.0 ? c.rgb / c.a : vec3( 0.0 );
+}
+
 void main()
 {
 	vec2 frag    = gl_FragCoord.xy - vec2( ViewOrigin );
@@ -98,7 +106,7 @@ void main()
 	vec3 shown;
 	if( rho >= RhoMax )
 	{
-		vec3 albedo = mix( vec3( kBaffle ), toLinear( src.rgb ), src.a );
+		vec3 albedo = mix( vec3( kBaffle ), toLinear( straight( src ) ), src.a );
 		shown       = ViewIndex == 1 ? vec3( 0.5 ) : toCode( albedo );
 	}
 	else
@@ -117,7 +125,7 @@ void main()
 			//on the pixel's own azimuth.
 			vec2 from   = centre + a.x * dir;
 			vec4 clip   = texture( InputTexture, from / vec2( aspect, 1.0 ) * MaxUV );
-			vec3 albedo = mix( vec3( b.x ), toLinear( clip.rgb ), clip.a * a.w );
+			vec3 albedo = mix( vec3( b.x ), toLinear( straight( clip ) ), clip.a * a.w );
 			vec3 n      = normalize( vec3( a.y * dir, a.z ) );
 			float nl    = max( dot( n, LightDir ), 0.0 );
 			vec3 light  = albedo * ( Ambient + ( 1.0 - Ambient ) * nl );
@@ -152,6 +160,8 @@ void main()
 		shown     = mix( shown, LampColour.rgb, cov * LampColour.a );
 	}
 
+	//Premultiplied out as in: Mix crossfades the clip as it came and the
+	//opaque driver.
 	fragColor = blend( src, vec4( shown, 1.0 ), MixAmount );
 	if( ( Hooks & kHookAlphaPassthrough ) != 0 )
 		fragColor.a = src.a;

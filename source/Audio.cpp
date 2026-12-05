@@ -6,15 +6,34 @@
 #include <earshot/testing.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 
 namespace woofer
 {
 namespace
 {
 BackendFactory g_factory = nullptr;
+
+/// The capture devices, listed once per process and again on each Rescan.
+/// Listing talks to the OS (CoreAudio: ~150 ms for a process's first list),
+/// so it is done where nothing races it: the first InitGL (Refresh), Rescan,
+/// never a constructor. Arena 7.29 deinitialises a plugin on another thread
+/// while it instantiates the next, and the SDK's instantiateGL reads its
+/// prototype again after the constructor returns, so a slow constructor is
+/// overtaken (eidophone: EXC_BAD_ACCESS in instantiateGL, 2026-12-05, from
+/// the first instance's 146 ms list); InitGL runs after that last read. And
+/// never on a thread of its own: Arena's scan constructs, deinitialises and
+/// dlcloses at once, and a thread inside CoreAudio then deadlocks dyld's
+/// loader lock or runs code from an unloaded image.
+std::mutex g_devicesLock;
+bool g_devicesListed = false;
+std::vector< earshot::DeviceInfo > g_devices;
+std::atomic< uint32_t > g_devicesGeneration { 0 };///< bumped by every list published; 0 = none yet
+std::atomic< int > g_listings { 0 };
 
 /// The fallback's bands: edges in Hz. Resolume's 64 linear bins are 375 Hz
 /// each at 48 kHz (Arena 7.29.0, measured): the first band takes 180/375 of
@@ -35,6 +54,48 @@ bool devicesDisabled()
 	return v != nullptr && *v != '\0' && std::strcmp( v, "0" ) != 0;
 }
 
+/// The OS's list now (or the harness's backend's, or none). Blocks: never
+/// from a constructor.
+std::vector< earshot::DeviceInfo > listNow()
+{
+	++g_listings;
+	if( g_factory != nullptr )
+	{
+		//A throwaway backend of the harness's kind: it lists, it opens nothing.
+		if( auto lister = g_factory() )
+			return lister->enumerate();
+		return {};
+	}
+	if( devicesDisabled() )
+		return {};
+	return earshot::listDevices();
+}
+
+/// Make `devices` the process's list.
+void publish( std::vector< earshot::DeviceInfo > devices )
+{
+	std::lock_guard< std::mutex > guard( g_devicesLock );
+	g_devices       = std::move( devices );
+	g_devicesListed = true;
+	g_devicesGeneration.fetch_add( 1, std::memory_order_release );
+}
+
+/// The process's list, if there is one yet; `generation` is the one it is.
+bool cachedDevices( std::vector< earshot::DeviceInfo >& devices, uint32_t& generation )
+{
+	std::lock_guard< std::mutex > guard( g_devicesLock );
+	generation = g_devicesGeneration.load( std::memory_order_acquire );
+	if( !g_devicesListed )
+		return false;
+	devices = g_devices;
+	return true;
+}
+
+std::string missingName( float value )
+{
+	return "(device " + std::to_string( static_cast< long >( value ) ) + " not present)";
+}
+
 earshot::Config makeConfig()
 {
 	earshot::Config c;
@@ -49,37 +110,70 @@ earshot::Config makeConfig()
 
 void AudioInput::SetBackendFactoryForTest( BackendFactory factory )
 {
-	g_factory = factory;
+	std::lock_guard< std::mutex > guard( g_devicesLock );
+	g_factory       = factory;
+	g_devicesListed = false;
+	g_devices.clear();
 }
 
-AudioInput::AudioInput() :
-	left( kMaxPull ), right( kMaxPull )
+int AudioInput::ListingsForTest()
 {
-	if( g_factory != nullptr )
-		engine = std::make_unique< earshot::Engine >( makeConfig(), g_factory() );
-	else
-		engine = std::make_unique< earshot::Engine >( makeConfig() );
-	if( !engine->ok() )
-		diag::error( "earshot could not allocate: the cone will not move" );
-	Refresh();
+	return g_listings.load();
+}
+
+AudioInput::AudioInput()
+{
+	//No Engine (0.3 ms of allocation; see eng()), no tap buffers (Pull sizes
+	//them), no list: the process's if there is one yet. Nothing here lists,
+	//blocks, writes or logs.
+	fill( false );
 }
 
 AudioInput::~AudioInput() = default;
 
-void AudioInput::Refresh()
+earshot::Engine& AudioInput::eng() const
 {
+	if( !engine )
+	{
+		if( g_factory != nullptr )
+			engine = std::make_unique< earshot::Engine >( makeConfig(), g_factory() );
+		else
+			engine = std::make_unique< earshot::Engine >( makeConfig() );
+		if( !engine->ok() )
+			diag::error( "earshot could not allocate: the cone will not move" );
+	}
+	return *engine;
+}
+
+void AudioInput::Refresh( bool fresh )
+{
+	bool listed = false;
+	if( !fresh )
+	{
+		std::lock_guard< std::mutex > guard( g_devicesLock );
+		listed = g_devicesListed;
+	}
+	//Outside the lock: a constructor's fill() never waits on the OS.
+	if( fresh || !listed )
+		publish( listNow() );
+	fill( true );
+}
+
+bool AudioInput::Poll()
+{
+	if( g_devicesGeneration.load( std::memory_order_acquire ) == menuGeneration )
+		return false;
+	fill( true );
+	return true;
+}
+
+void AudioInput::fill( bool log )
+{
+	std::vector< earshot::DeviceInfo > devices;
+	menuListed = cachedDevices( devices, menuGeneration );
 	slots.clear();
 	slots.push_back( { kHostFftLabel, "", 0.0f } );
 	slots.push_back( { kDefaultLabel, earshot::kDefaultDevice, earshot::deviceKey( earshot::kDefaultDevice ) } );
-	std::vector< earshot::DeviceInfo > devices;
-	if( g_factory != nullptr )
-	{
-		//A throwaway backend of the harness's kind: it lists, it opens nothing.
-		if( auto lister = g_factory() )
-			devices = lister->enumerate();
-	}
-	else if( !devicesDisabled() )
-		devices = earshot::listDevices();
 	for( const earshot::DeviceInfo& d : devices )
 	{
 		if( static_cast< int >( slots.size() ) >= kInputSlots )
@@ -93,15 +187,31 @@ void AudioInput::Refresh()
 	if( menuByIndex )
 		for( size_t i = 0; i < slots.size(); ++i )
 			slots[ i ].value = static_cast< float >( i );
-	diag::info( "audio inputs: " + std::to_string( devices.size() ) + " device(s) listed" );
+	if( log && menuListed )
+		diag::info( "audio inputs: " + std::to_string( devices.size() ) + " device(s) listed" );
+
+	//A device key the host set before the list came (a composition's value,
+	//set as the instance is made): open it by name now, or say Missing as
+	//Select would have.
+	if( pendingKey && menuListed )
+	{
+		pendingKey       = false;
+		const auto known = seen.find( applied );
+		requested        = known != seen.end() ? known->second : missingName( applied );
+		feeding          = false;
+		eng().selectDevice( requested.c_str() );
+		if( log )
+			diag::info( "audio input: " + requested );
+	}
 }
 
 void AudioInput::Select( float value )
 {
 	if( value == applied )
 		return;
-	applied = value;
-	feeding = false;// any select ends a feed
+	applied    = value;
+	feeding    = false;// any select ends a feed
+	pendingKey = false;
 	std::string name;
 	if( menuByIndex )
 	{
@@ -117,11 +227,22 @@ void AudioInput::Select( float value )
 		const auto known = seen.find( value );
 		//A key with no device met in this process: ask for a name that cannot
 		//match, so earshot says Missing (never the default). Rescan resolves it
-		//once the device is back.
-		name = known != seen.end() ? known->second : "(device " + std::to_string( static_cast< long >( value ) ) + " not present)";
+		//once the device is back. Before the process's first list it is not
+		//known to be missing: the host FFT until the list comes, then fill()
+		//opens it or says Missing.
+		if( known != seen.end() )
+			name = known->second;
+		else if( menuListed )
+			name = missingName( value );
+		else
+			pendingKey = true;
 	}
-	engine->selectDevice( name.c_str() );
-	diag::info( "audio input: " + ( name.empty() ? std::string( "host FFT" ) : name ) );
+	requested = name;
+	eng().selectDevice( name.c_str() );
+	if( pendingKey )
+		diag::info( "audio input: key " + std::to_string( static_cast< long >( value ) ) + ", the host FFT until the device list is in" );
+	else
+		diag::info( "audio input: " + ( name.empty() ? std::string( "host FFT" ) : name ) );
 }
 
 void AudioInput::SetHostRate( unsigned int rate )
@@ -134,22 +255,22 @@ void AudioInput::SetHostRate( unsigned int rate )
 
 const earshot::Frame& AudioInput::Frame() const
 {
-	return engine->frame();
+	return eng().frame();
 }
 
 earshot::CaptureState AudioInput::State() const
 {
-	return engine->captureState();
+	return eng().captureState();
 }
 
 void AudioInput::Feed( const float* interleaved, int frames, int rate, int channels )
 {
 	if( !feeding )
 	{
-		engine->feedBegin( rate, channels );
+		eng().feedBegin( rate, channels );
 		feeding = true;
 	}
-	engine->feed( interleaved, frames );
+	eng().feed( interleaved, frames );
 }
 
 int AudioInput::Pull( double hostSeconds, double dt, const float* bins, int binCount, Channel channel, FftLaw law, double volts,
@@ -160,30 +281,36 @@ int AudioInput::Pull( double hostSeconds, double dt, const float* bins, int binC
 	//configures in a frame would leave only the second.
 	if( static_cast< int >( law ) != appliedLaw || hostRate != appliedRate )
 	{
-		earshot::Config c       = engine->config();
+		earshot::Config c       = eng().config();
 		const bool power        = law == FftLaw::LinearPower || law == FftLaw::LogPower;
 		const bool logarithmic  = law == FftLaw::LogMagnitude || law == FftLaw::LogPower;
 		c.hostBins.value        = power ? earshot::HostBins::Value::Power : earshot::HostBins::Value::Magnitude;
 		c.hostBins.layout       = logarithmic ? earshot::HostBins::Layout::Log : earshot::HostBins::Layout::Linear;
 		if( hostRate != 0 )
 			c.hostBins.sampleRate = static_cast< double >( hostRate );
-		engine->configure( c );
+		eng().configure( c );
 		appliedLaw  = static_cast< int >( law );
 		appliedRate = hostRate;
 	}
 
-	const earshot::Frame& f = engine->update( hostSeconds, bins, binCount );
+	const earshot::Frame& f = eng().update( hostSeconds, bins, binCount );
 	out.clear();
+	if( left.empty() )
+	{
+		//Here, not in the constructor: 256 KB a constructor need not touch.
+		left.assign( kMaxPull, 0.0f );
+		right.assign( kMaxPull, 0.0f );
+	}
 	lastFromDevice = f.source == earshot::Source::Device;
 
 	if( lastFromDevice || fallbackFromTap )
 	{
 		//The real path: every tap sample since the last frame, once. If more
 		//than a second queued (a stalled host), the oldest are dropped.
-		int n = engine->readTap( left.data(), right.data(), kMaxPull );
+		int n = eng().readTap( left.data(), right.data(), kMaxPull );
 		while( f.tapAvailable > 0 && n == kMaxPull )
 		{
-			const int more = engine->readTap( left.data(), right.data(), kMaxPull );
+			const int more = eng().readTap( left.data(), right.data(), kMaxPull );
 			if( more <= 0 )
 				break;
 			n = more;
@@ -208,11 +335,17 @@ int AudioInput::Pull( double hostSeconds, double dt, const float* bins, int binC
 	if( fallbackFromTap )
 		return static_cast< int >( out.size() );
 	out.assign( static_cast< size_t >( n ), 0.0f );
-	if( f.source != earshot::Source::Host || n <= 0 )
+	if( f.source != earshot::Source::Host )
 	{
 		std::fill( std::begin( prevLevel ), std::end( prevLevel ), 0.0 );
 		return n;
 	}
+	//No time passed (Resolume draws each instant two or more times, with
+	//SetTime repeating): nothing moves, and each band keeps the level its next
+	//ramp starts from. Zeroing it here made every repeated draw restart the
+	//next frame's sines from silence (wftest --repeat).
+	if( n <= 0 )
+		return n;
 	for( int b = 0; b < std::min( kBands, f.bandCount ); ++b )
 	{
 		const double hz    = std::sqrt( static_cast< double >( kBandEdges[ b ] ) * kBandEdges[ b + 1 ] );

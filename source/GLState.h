@@ -36,6 +36,22 @@ struct SavedGLState
 	GLint arrayBuffer;
 	GLint activeTexture;
 	GLboolean colourMask[ 4 ];
+	/// The rest a host may keep bound across plugin calls, and what the passes
+	/// change: the program, the 2D textures on the units they bind (0 the
+	/// clip, 1 the table), both framebuffer bindings (the host FBO is bound
+	/// to GL_FRAMEBUFFER, and the coarse buffer's blit reads from ours), the
+	/// renderbuffer, the unpack buffer and pixel store (the table's upload),
+	/// the pack store and the blend equations.
+	static constexpr int kUnits = 2;
+	GLint program;
+	GLint texture2D[ kUnits ];
+	GLint drawFramebuffer;
+	GLint readFramebuffer;
+	GLint renderbuffer;
+	GLint unpackBuffer;
+	GLint unpackAlignment, unpackRowLength, unpackSkipRows, unpackSkipPixels;
+	GLint packAlignment, packRowLength, packSkipRows, packSkipPixels;
+	GLint blendEquationRGB, blendEquationAlpha;
 
 	void Capture()
 	{
@@ -65,6 +81,27 @@ struct SavedGLState
 		//The count pass turns colour writes off; a host that found them off
 		//would draw nothing after us.
 		glGetBooleanv( GL_COLOR_WRITEMASK, colourMask );
+		glGetIntegerv( GL_CURRENT_PROGRAM, &program );
+		for( int unit = 0; unit < kUnits; ++unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glGetIntegerv( GL_TEXTURE_BINDING_2D, &texture2D[ unit ] );
+		}
+		glActiveTexture( static_cast< GLenum >( activeTexture ) );
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer );
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer );
+		glGetIntegerv( GL_RENDERBUFFER_BINDING, &renderbuffer );
+		glGetIntegerv( GL_PIXEL_UNPACK_BUFFER_BINDING, &unpackBuffer );
+		glGetIntegerv( GL_UNPACK_ALIGNMENT, &unpackAlignment );
+		glGetIntegerv( GL_UNPACK_ROW_LENGTH, &unpackRowLength );
+		glGetIntegerv( GL_UNPACK_SKIP_ROWS, &unpackSkipRows );
+		glGetIntegerv( GL_UNPACK_SKIP_PIXELS, &unpackSkipPixels );
+		glGetIntegerv( GL_PACK_ALIGNMENT, &packAlignment );
+		glGetIntegerv( GL_PACK_ROW_LENGTH, &packRowLength );
+		glGetIntegerv( GL_PACK_SKIP_ROWS, &packSkipRows );
+		glGetIntegerv( GL_PACK_SKIP_PIXELS, &packSkipPixels );
+		glGetIntegerv( GL_BLEND_EQUATION_RGB, &blendEquationRGB );
+		glGetIntegerv( GL_BLEND_EQUATION_ALPHA, &blendEquationAlpha );
 	}
 
 	void Restore() const
@@ -90,12 +127,35 @@ struct SavedGLState
 		//across plugin calls would otherwise find it gone.
 		glBindVertexArray( static_cast< GLuint >( vertexArray ) );
 		glBindBuffer( GL_ARRAY_BUFFER, static_cast< GLuint >( arrayBuffer ) );
+		glUseProgram( static_cast< GLuint >( program ) );
+		for( int unit = 0; unit < kUnits; ++unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glBindTexture( GL_TEXTURE_2D, static_cast< GLuint >( texture2D[ unit ] ) );
+		}
 		glActiveTexture( static_cast< GLenum >( activeTexture ) );
 		glColorMask( colourMask[ 0 ], colourMask[ 1 ], colourMask[ 2 ], colourMask[ 3 ] );
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, static_cast< GLuint >( drawFramebuffer ) );
+		glBindFramebuffer( GL_READ_FRAMEBUFFER, static_cast< GLuint >( readFramebuffer ) );
+		glBindRenderbuffer( GL_RENDERBUFFER, static_cast< GLuint >( renderbuffer ) );
+		glBindBuffer( GL_PIXEL_UNPACK_BUFFER, static_cast< GLuint >( unpackBuffer ) );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, unpackAlignment );
+		glPixelStorei( GL_UNPACK_ROW_LENGTH, unpackRowLength );
+		glPixelStorei( GL_UNPACK_SKIP_ROWS, unpackSkipRows );
+		glPixelStorei( GL_UNPACK_SKIP_PIXELS, unpackSkipPixels );
+		glPixelStorei( GL_PACK_ALIGNMENT, packAlignment );
+		glPixelStorei( GL_PACK_ROW_LENGTH, packRowLength );
+		glPixelStorei( GL_PACK_SKIP_ROWS, packSkipRows );
+		glPixelStorei( GL_PACK_SKIP_PIXELS, packSkipPixels );
+		glBlendEquationSeparate( static_cast< GLenum >( blendEquationRGB ), static_cast< GLenum >( blendEquationAlpha ) );
 	}
 };
 
 /// Capture on the way in, restore on the way out, whichever way out it is.
+/// ProcessOpenGL, and InitGL and DeInitGL too: compiling through ffglex and
+/// allocating textures leave their own bound or 0, and a host that keeps its
+/// own bound would find them gone (wetplate, toner and fax all leaked exactly
+/// that from InitGL; wftest --glstate).
 struct ScopedGLState
 {
 	SavedGLState saved;
